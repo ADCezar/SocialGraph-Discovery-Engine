@@ -11,12 +11,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
-from connectors import PLATFORM_CATALOG
+from connectors import PLATFORM_CATALOG, create_connector
+from connectors.base import ConnectorError
 from engine.credentials import CredentialPoolManager
 from engine.deduplicator import deduplicate_and_filter, export_profiles_csv
 from engine.models import DiscoveryConfig
 from engine.presets import list_presets
+from engine.relationships import compare_relationships, parse_handle_list
 from engine.runner import DiscoveryOrchestrator
+from engine.scoring import build_profile_url, normalize_handle
 from storage.db import DiscoveryDatabase
 
 
@@ -147,6 +150,10 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
 
         if path == "/api/runs":
             self._send_json(HTTPStatus.OK, {"runs": self.ctx.db.list_runs()})
+            return
+
+        if path == "/api/audit/snapshots":
+            self._send_json(HTTPStatus.OK, {"snapshots": self.ctx.db.list_audit_snapshots()})
             return
 
         m_run = re.match(r"^/api/runs/([A-Za-z0-9_-]+)$", path)
@@ -316,6 +323,106 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, res)
             return
 
+        if path == "/api/audit/compare":
+            platform = str(body.get("platform", "instagram")).lower().strip()
+            ignore_raw = body.get("ignore_handles") or []
+            if isinstance(ignore_raw, str):
+                ignore_list = [s.strip() for s in ignore_raw.replace("\n", ",").split(",") if s.strip()]
+            else:
+                ignore_list = [str(s).strip() for s in ignore_raw if str(s).strip()]
+
+            try:
+                followers_rows = parse_handle_list(str(body.get("followers_content", "")), default_platform=platform)
+                following_rows = parse_handle_list(str(body.get("following_content", "")), default_platform=platform)
+                prev_rows = None
+                snap_id = str(body.get("snapshot_id") or "").strip()
+                prev_raw = str(body.get("previous_followers_content") or "").strip()
+                if snap_id:
+                    snap = self.ctx.db.get_audit_snapshot(snap_id)
+                    if snap:
+                        prev_rows = snap["followers"]
+                elif prev_raw:
+                    prev_rows = parse_handle_list(prev_raw, default_platform=platform)
+                res = compare_relationships(
+                    followers_rows,
+                    following_rows,
+                    ignore_handles=ignore_list,
+                    previous_followers_rows=prev_rows,
+                    platform=platform,
+                )
+            except Exception as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, f"Audit parse error: {exc}")
+                return
+            self._send_json(HTTPStatus.OK, res)
+            return
+
+        if path == "/api/audit/live":
+            platform = str(body.get("platform", "bluesky")).lower().strip()
+            mode = str(body.get("mode", "demo")).lower().strip()
+            handle = str(body.get("handle", "")).strip()
+            limit = max(5, min(100, int(body.get("limit", 50))))
+            if not handle:
+                self._send_error(HTTPStatus.BAD_REQUEST, "Target handle is required.")
+                return
+            ignore_raw = body.get("ignore_handles") or []
+            if isinstance(ignore_raw, str):
+                ignore_list = [s.strip() for s in ignore_raw.replace("\n", ",").split(",") if s.strip()]
+            else:
+                ignore_list = [str(s).strip() for s in ignore_raw if str(s).strip()]
+            try:
+                conn = create_connector(platform, mode)
+                slot = self.ctx.pool.acquire_slot(platform) if mode == "live" else None
+                followers = conn.fetch_followers(handle, limit=limit, slot=slot)
+                following = conn.fetch_following(handle, limit=limit, slot=slot)
+                followers_rows = [
+                    {
+                        "platform": platform,
+                        "handle": h,
+                        "normalized_handle": normalize_handle(h, platform),
+                        "profile_url": build_profile_url(platform, h),
+                    }
+                    for h in followers
+                ]
+                following_rows = [
+                    {
+                        "platform": platform,
+                        "handle": h,
+                        "normalized_handle": normalize_handle(h, platform),
+                        "profile_url": build_profile_url(platform, h),
+                    }
+                    for h in following
+                ]
+                prev_rows = None
+                snap_id = str(body.get("snapshot_id") or "").strip()
+                if snap_id:
+                    snap = self.ctx.db.get_audit_snapshot(snap_id)
+                    if snap:
+                        prev_rows = snap["followers"]
+                res = compare_relationships(
+                    followers_rows,
+                    following_rows,
+                    ignore_handles=ignore_list,
+                    previous_followers_rows=prev_rows,
+                    platform=platform,
+                )
+            except ConnectorError as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, str(exc))
+                return
+            except Exception as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, f"Live audit failed: {exc}")
+                return
+            self._send_json(HTTPStatus.OK, res)
+            return
+
+        if path == "/api/audit/snapshots":
+            platform = str(body.get("platform", "instagram")).lower().strip()
+            label = str(body.get("account_label", "manual-export")).strip()
+            followers = body.get("followers") or []
+            following = body.get("following") or []
+            snap = self.ctx.db.save_audit_snapshot(platform, label, followers, following)
+            self._send_json(HTTPStatus.CREATED, {"snapshot": snap})
+            return
+
         self._send_error(HTTPStatus.NOT_FOUND, "Endpoint not found.")
 
     def do_DELETE(self) -> None:  # noqa: N802
@@ -328,6 +435,15 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
                 self._send_error(HTTPStatus.NOT_FOUND, "Credential slot not found.")
                 return
             self._send_json(HTTPStatus.OK, {"deleted": slot_id})
+            return
+        m_snap = re.match(r"^/api/audit/snapshots/([A-Za-z0-9_-]+)$", path)
+        if m_snap:
+            snap_id = m_snap.group(1)
+            deleted = self.ctx.db.delete_audit_snapshot(snap_id)
+            if not deleted:
+                self._send_error(HTTPStatus.NOT_FOUND, "Snapshot not found.")
+                return
+            self._send_json(HTTPStatus.OK, {"deleted": snap_id})
             return
         self._send_error(HTTPStatus.NOT_FOUND, "Endpoint not found.")
 

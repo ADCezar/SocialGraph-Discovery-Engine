@@ -119,3 +119,12 @@ class BaseConnector(ABC):
         self, handle: str, limit: int = 12, slot: Optional[CredentialSlot] = None
     ) -> List[str]:
         """Fetch public outbound connected handles (following/featured/mentioned)."""
+
+    def fetch_followers(
+        self, handle: str, limit: int = 100, slot: Optional[CredentialSlot] = None
+    ) -> List[str]:
+        """Fetch public inbound follower handles when supported by the platform API."""
+        raise ConnectorError(
+            f"{self.display_name} live API does not expose public follower lists; "
+            "use Export Diff (official JSON/CSV) or Demo mode."
+        )

@@ -4,48 +4,516 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SocialGraph Discovery Engine — Multi-Platform Control Center</title>
+    <title>SocialGraph — OSINT Discovery &amp; Relationship Workbench</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 
 <body>
-    <header class="topbar">
-        <div class="brand">
-            <div class="brand-logo" aria-hidden="true">SG</div>
-            <div>
-                <h1>SocialGraph Discovery Engine</h1>
-                <p class="subtitle">Multi-Platform Graph Explorer · Deduplicator · Disambiguation Triage</p>
-            </div>
-        </div>
-        <div class="topbar-badges">
-            <span id="runtimeModeBadge" class="badge badge-info">Detecting runtime...</span>
-            <span id="runStatusBadge" class="badge badge-idle">IDLE</span>
-        </div>
-    </header>
+    <div id="navBackdrop" class="backdrop hidden"></div>
+    <div id="drawerBackdrop" class="backdrop hidden"></div>
 
-    <div class="workspace">
-        <!-- Left Configuration & Execution Sidebar -->
-        <aside class="sidebar">
-            <section class="panel">
-                <div class="panel-header">
-                    <h2>1. Target Platform</h2>
+    <div class="app-shell">
+        <!-- Fixed Slim Left Navigation Rail -->
+        <aside class="nav-rail" id="navRail">
+            <div class="rail-brand">
+                <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+                    <circle cx="14" cy="14" r="11" stroke="currentColor" stroke-width="1.4" fill="none" stroke-dasharray="3 2" />
+                    <circle cx="14" cy="14" r="3.2" fill="currentColor" />
+                    <circle cx="6.5" cy="7.5" r="2" fill="currentColor" />
+                    <circle cx="22" cy="9" r="2" fill="currentColor" />
+                    <circle cx="19" cy="22" r="2" fill="currentColor" />
+                    <path d="M14 14L6.5 7.5M14 14L22 9M14 14L19 22" stroke="currentColor" stroke-width="1.2" />
+                </svg>
+                <div class="brand-text">
+                    <span class="brand-title">SocialGraph</span>
+                    <span class="brand-sub">OSINT WORKBENCH</span>
                 </div>
-                <div class="platform-pills" id="platformPills"></div>
-                <p class="hint-text" id="platformHint"></p>
+            </div>
 
-                <div class="field-row">
-                    <label>Execution Mode</label>
+            <nav class="rail-nav" id="mainTabs" role="tablist" aria-label="Workspace Sections">
+                <div class="rail-group">
+                    <div class="rail-label">Discovery</div>
+                    <button type="button" class="nav-item active" data-tab="overview">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 8h3l2-5 3 10 2-5h3"/></svg>
+                        <span>Telemetry</span>
+                    </button>
+                    <button type="button" class="nav-item" data-tab="profiles">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="5" r="2.5"/><path d="M1.5 13.5c0-2.2 2-3.8 4.5-3.8s4.5 1.6 4.5 3.8"/><circle cx="11.8" cy="5.8" r="1.8"/><path d="M11.8 9.7c1.6.2 2.7 1.3 2.7 2.8"/></svg>
+                        <span>Entities</span>
+                        <span id="tabProfilesBadge" class="nav-badge">0</span>
+                    </button>
+                    <button type="button" class="nav-item" data-tab="review">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2L14 13H2L8 2z"/><path d="M8 6.5v3M8 11.3v.2"/></svg>
+                        <span>Triage Queue</span>
+                        <span id="tabReviewBadge" class="nav-badge badge-amber">0</span>
+                    </button>
+                    <button type="button" class="nav-item" data-tab="graph">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><circle cx="3" cy="3.5" r="1.5"/><circle cx="13" cy="4" r="1.5"/><circle cx="4" cy="13" r="1.5"/><circle cx="12.5" cy="12" r="1.5"/><path d="M6.6 6.6L4.2 4.5M9.4 6.7l2.2-1.8M6.6 9.5l-1.7 2.2M9.5 9.2l1.8 1.6"/></svg>
+                        <span>Graph Topology</span>
+                    </button>
+                </div>
+
+                <div class="rail-group">
+                    <div class="rail-label">Intelligence</div>
+                    <button type="button" class="nav-item" data-tab="audit">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 5h11M11 2.5L13.5 5 11 7.5M13.5 11h-11M5 8.5L2.5 11 5 13.5"/></svg>
+                        <span>Relationship Audit</span>
+                    </button>
+                    <button type="button" class="nav-item" data-tab="dedupe">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2L14 5.5 8 9 2 5.5 8 2z"/><path d="M2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"/></svg>
+                        <span>Deduplicator</span>
+                    </button>
+                    <button type="button" class="nav-item" data-tab="credentials">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14.5M12 8v2.5M14.5 8v2"/></svg>
+                        <span>Credential Vault</span>
+                    </button>
+                </div>
+            </nav>
+
+            <div class="rail-footer">
+                <div class="runtime-pill" id="runtimeModeBadge">
+                    <span class="status-dot dot-info"></span>
+                    <span>DETECTING...</span>
+                </div>
+                <div class="rail-meta" id="railConfigSummary">3 workers · AI &amp; ML</div>
+            </div>
+        </aside>
+
+        <!-- Main Viewport -->
+        <div class="viewport">
+            <header class="command-bar">
+                <div class="cmd-left">
+                    <button type="button" id="mobileNavBtn" class="btn-icon mobile-only" aria-label="Toggle Navigation">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+                    </button>
+                    <h1 class="view-title" id="activeViewTitle">Telemetry</h1>
+                    <div class="cmd-divider"></div>
+                    <div class="platform-pills" id="platformPills"></div>
                     <div class="segmented" id="modeSegmented">
-                        <button type="button" class="seg-btn active" data-mode="demo">Demo Simulator</button>
-                        <button type="button" class="seg-btn" data-mode="live">Live API</button>
+                        <button type="button" class="seg-btn active" data-mode="demo">Demo</button>
+                        <button type="button" class="seg-btn" data-mode="live">Live</button>
                     </div>
                 </div>
-            </section>
 
-            <section class="panel">
-                <div class="panel-header">
-                    <h2>2. Niche & Filtering Rules</h2>
+                <div class="cmd-right">
+                    <span id="runStatusBadge" class="status-pill pill-idle">
+                        <span class="status-dot"></span>
+                        <span class="status-text">IDLE</span>
+                    </span>
+                    <button type="button" id="openConfigBtn" class="btn btn-outline">
+                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h8M12 4h2M2 8h3M7 8h7M2 12h6M10 12h4"/><circle cx="11" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="9" cy="12" r="1.4"/></svg>
+                        <span>Configure</span>
+                    </button>
+                    <button type="button" id="startBtn" class="btn btn-white">Start</button>
+                    <button type="button" id="pauseBtn" class="btn btn-outline" disabled>Pause</button>
+                    <button type="button" id="stopBtn" class="btn btn-danger-outline" disabled>Stop</button>
+                    <button type="button" id="newSearchBtn" class="btn btn-ghost">Reset</button>
                 </div>
+            </header>
+
+            <main class="canvas">
+                <!-- View 1: Telemetry Overview -->
+                <section class="tab-panel active" id="tab-overview">
+                    <div class="kpi-strip">
+                        <div class="kpi-cell">
+                            <span class="kpi-label">UNIQUE ENTITIES</span>
+                            <strong class="kpi-val" id="kpiUnique">0</strong>
+                        </div>
+                        <div class="kpi-cell">
+                            <span class="kpi-label"><i class="dot-inline dot-green"></i>APPROVED</span>
+                            <strong class="kpi-val" id="kpiApproved">0</strong>
+                        </div>
+                        <div class="kpi-cell">
+                            <span class="kpi-label"><i class="dot-inline dot-amber"></i>TRIAGE QUEUE</span>
+                            <strong class="kpi-val" id="kpiReview">0</strong>
+                        </div>
+                        <div class="kpi-cell">
+                            <span class="kpi-label"><i class="dot-inline dot-red"></i>REJECTED</span>
+                            <strong class="kpi-val" id="kpiRejected">0</strong>
+                        </div>
+                        <div class="kpi-cell">
+                            <span class="kpi-label">DEDUPED</span>
+                            <strong class="kpi-val" id="kpiDupes">0</strong>
+                        </div>
+                        <div class="kpi-cell">
+                            <span class="kpi-label">NODES PROBED</span>
+                            <strong class="kpi-val" id="kpiProcessed">0</strong>
+                        </div>
+                    </div>
+
+                    <div class="surface">
+                        <div class="surface-head">
+                            <h3>Crawl Progress</h3>
+                            <span id="progressText" class="mono muted">0 / 35 entities</span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill" id="progressBar"></div>
+                        </div>
+                    </div>
+
+                    <div class="split-grid">
+                        <div class="surface">
+                            <div class="surface-head">
+                                <h3>Worker Threads</h3>
+                                <span id="workersSummary" class="mono muted">Configured: 3</span>
+                            </div>
+                            <div id="workersGrid" class="workers-grid">
+                                <p class="empty-msg">Press Start to spawn parallel discovery workers.</p>
+                            </div>
+                        </div>
+
+                        <div class="surface">
+                            <div class="surface-head">
+                                <h3>OSINT Event Stream</h3>
+                                <span class="mono muted">LIVE LOG</span>
+                            </div>
+                            <div id="logsStream" class="logs-box">
+                                <p class="empty-msg">Awaiting execution telemetry...</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- View 2: Entities Table -->
+                <section class="tab-panel" id="tab-profiles">
+                    <div class="toolbar">
+                        <input type="text" id="profileSearchInput" class="search-input" placeholder="Search @handle, entity name, or bio signal...">
+                        <select id="profileStatusFilter">
+                            <option value="">All Statuses</option>
+                            <option value="approved">Approved</option>
+                            <option value="review">Needs Review</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                        <select id="profileSortSelect">
+                            <option value="score_desc">Sort: Score &darr;</option>
+                            <option value="followers_desc">Sort: Followers &darr;</option>
+                            <option value="depth_asc">Sort: BFS Depth &uarr;</option>
+                            <option value="recent">Sort: Most Recent</option>
+                        </select>
+                        <button type="button" id="exportCsvBtn" class="btn btn-outline">Export CSV</button>
+                        <button type="button" id="exportJsonBtn" class="btn btn-ghost">Export JSON</button>
+                    </div>
+
+                    <div class="surface table-surface">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Entity</th>
+                                    <th>Followers</th>
+                                    <th>Depth</th>
+                                    <th>Score</th>
+                                    <th>Signals &amp; Flags</th>
+                                    <th>State</th>
+                                </tr>
+                            </thead>
+                            <tbody id="profilesTableBody">
+                                <tr><td colspan="6" class="empty-cell">No entities indexed yet. Press Start in the command bar.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- View 3: Triage Queue -->
+                <section class="tab-panel" id="tab-review">
+                    <div class="callout">
+                        Borderline profiles and accounts matching ambiguous tokens or base+suffix variants (&lt;2 confirming whitelist signals) are isolated here for analyst review.
+                    </div>
+                    <div id="reviewQueueList" class="review-grid">
+                        <p class="empty-msg">Triage queue is clear.</p>
+                    </div>
+                </section>
+
+                <!-- View 4: Graph Topology -->
+                <section class="tab-panel" id="tab-graph">
+                    <div class="toolbar">
+                        <label class="checkbox-inline">
+                            <input type="checkbox" id="hideRejectedGraph"> Exclude rejected nodes
+                        </label>
+                        <span id="graphStats" class="mono muted">0 nodes · 0 edges</span>
+                        <button type="button" id="resetGraphBtn" class="btn btn-outline">Reset Camera</button>
+                    </div>
+                    <div class="graph-stage">
+                        <canvas id="graphCanvas"></canvas>
+                        <div id="graphTooltip" class="graph-tooltip hidden"></div>
+                        <div class="graph-legend">
+                            <span><i class="dot-inline dot-blue"></i>Seed</span>
+                            <span><i class="dot-inline dot-green"></i>Approved</span>
+                            <span><i class="dot-inline dot-amber"></i>Review</span>
+                            <span><i class="dot-inline dot-red"></i>Rejected</span>
+                        </div>
+                    </div>
+                    <div id="graphInspector" class="surface dossier-bar hidden"></div>
+                </section>
+
+                <!-- View 5: Relationship Audit (Followers vs. Following) -->
+                <section class="tab-panel" id="tab-audit">
+                    <div class="toolbar">
+                        <div class="segmented" id="auditModeSegmented">
+                            <button type="button" class="seg-btn active" data-audit-mode="export">Export Diff (JSON / CSV)</button>
+                            <button type="button" class="seg-btn" data-audit-mode="live">Live Handle Audit</button>
+                        </div>
+                        <button type="button" id="loadSampleAuditBtn" class="btn btn-outline">Load Sample Instagram Audit</button>
+                    </div>
+
+                    <!-- Mode A: Official Export / File Diff -->
+                    <div id="auditExportPanel" class="surface">
+                        <div class="audit-inputs-grid">
+                            <div class="field">
+                                <div class="label-inline">
+                                    <label for="auditFollowersText">Followers (<code>followers_1.json</code>, CSV, or handles)</label>
+                                    <input type="file" id="auditFollowersFile" accept=".json,.csv,.txt" class="file-mini">
+                                </div>
+                                <textarea id="auditFollowersText" rows="5" placeholder='Paste followers_1.json or @handles one per line...'></textarea>
+                            </div>
+                            <div class="field">
+                                <div class="label-inline">
+                                    <label for="auditFollowingText">Following (<code>following.json</code>, CSV, or handles)</label>
+                                    <input type="file" id="auditFollowingFile" accept=".json,.csv,.txt" class="file-mini">
+                                </div>
+                                <textarea id="auditFollowingText" rows="5" placeholder='Paste following.json or @handles one per line...'></textarea>
+                            </div>
+                        </div>
+
+                        <div class="audit-meta-row">
+                            <div class="field">
+                                <label for="auditPlatformSelect">Platform</label>
+                                <select id="auditPlatformSelect">
+                                    <option value="instagram">Instagram</option>
+                                    <option value="x">X / Twitter</option>
+                                    <option value="bluesky">Bluesky</option>
+                                    <option value="github">GitHub</option>
+                                    <option value="youtube">YouTube</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="auditSnapshotSelect">Compare Against Snapshot (Unfollowers Diff)</label>
+                                <select id="auditSnapshotSelect">
+                                    <option value="">None (Current diff only)</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="auditIgnoreInput">Ignore / Whitelist Handles (comma-separated)</label>
+                                <input type="text" id="auditIgnoreInput" placeholder="e.g. nasa, bbcnews, verified_brand">
+                            </div>
+                            <div class="field align-end">
+                                <button type="button" id="runAuditCompareBtn" class="btn btn-white">Run Relationship Audit</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Mode B: Live / Demo Handle Lookup -->
+                    <div id="auditLivePanel" class="surface hidden">
+                        <div class="audit-meta-row">
+                            <div class="field">
+                                <label for="auditLivePlatform">Platform</label>
+                                <select id="auditLivePlatform">
+                                    <option value="bluesky">Bluesky (Public ATProto)</option>
+                                    <option value="github">GitHub (REST API)</option>
+                                    <option value="instagram">Instagram (Demo Simulator)</option>
+                                    <option value="x">X / Twitter (Demo Simulator)</option>
+                                    <option value="youtube">YouTube (Demo Simulator)</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="auditLiveMode">Source Mode</label>
+                                <select id="auditLiveMode">
+                                    <option value="demo">Demo Simulator</option>
+                                    <option value="live">Live API (Bluesky / GitHub)</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="auditLiveHandle">Target @Handle</label>
+                                <input type="text" id="auditLiveHandle" placeholder="e.g. karpathy.lab or bsky.app" value="karpathy_lab">
+                            </div>
+                            <div class="field align-end">
+                                <button type="button" id="runAuditLiveBtn" class="btn btn-white">Fetch &amp; Compare</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Audit KPI Strip -->
+                    <div class="kpi-strip kpi-five">
+                        <div class="kpi-cell"><span class="kpi-label">FOLLOWING</span><strong class="kpi-val" id="auditFollowingCount">0</strong></div>
+                        <div class="kpi-cell"><span class="kpi-label">FOLLOWERS</span><strong class="kpi-val" id="auditFollowersCount">0</strong></div>
+                        <div class="kpi-cell"><span class="kpi-label"><i class="dot-inline dot-green"></i>MUTUALS</span><strong class="kpi-val" id="auditMutualsCount">0</strong></div>
+                        <div class="kpi-cell"><span class="kpi-label"><i class="dot-inline dot-red"></i>NOT FOLLOWING BACK</span><strong class="kpi-val" id="auditNotBackCount">0</strong></div>
+                        <div class="kpi-cell"><span class="kpi-label">FOLLOW-BACK RATIO</span><strong class="kpi-val" id="auditRatio">0%</strong></div>
+                    </div>
+
+                    <!-- Sub-tabs & Table -->
+                    <div class="toolbar">
+                        <div class="segmented" id="auditSubTabs">
+                            <button type="button" class="seg-btn active" data-audit-cat="not_following_back">Not Following Back <span id="auditCatNotBack">0</span></button>
+                            <button type="button" class="seg-btn" data-audit-cat="fans_only">Fans Only <span id="auditCatFans">0</span></button>
+                            <button type="button" class="seg-btn" data-audit-cat="mutuals">Mutuals <span id="auditCatMutuals">0</span></button>
+                            <button type="button" class="seg-btn" data-audit-cat="recent_unfollowers">Unfollowers Diff <span id="auditCatUnf">0</span></button>
+                        </div>
+                        <input type="text" id="auditSearchInput" class="search-input" placeholder="Filter audit accounts...">
+                        <button type="button" id="saveAuditSnapshotBtn" class="btn btn-outline" disabled>Save Snapshot</button>
+                        <button type="button" id="auditExportCsvBtn" class="btn btn-outline" disabled>Export CSV</button>
+                        <button type="button" id="auditExportJsonBtn" class="btn btn-ghost" disabled>Export JSON</button>
+                    </div>
+
+                    <div class="surface table-surface">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Account</th>
+                                    <th>Platform</th>
+                                    <th>Relationship State</th>
+                                    <th>Timestamp</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditTableBody">
+                                <tr><td colspan="5" class="empty-cell">Load sample exports or compare a live handle above to inspect asymmetry.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="surface">
+                        <div class="surface-head">
+                            <h3>Saved Follower Snapshots</h3>
+                            <span class="mono muted">HISTORICAL DIFFING</span>
+                        </div>
+                        <div id="auditSnapshotsList" class="snapshots-list">
+                            <p class="empty-msg">No snapshots saved yet. Run an audit and click Save Snapshot to track future unfollows.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- View 6: Deduplicator -->
+                <section class="tab-panel" id="tab-dedupe">
+                    <div class="surface">
+                        <div class="surface-head">
+                            <h3>Batch Import, Normalize &amp; Deduplicate</h3>
+                            <button type="button" id="loadSampleCsvBtn" class="btn btn-outline">Load Sample Messy CSV</button>
+                        </div>
+                        <div class="two-col">
+                            <div class="field">
+                                <label for="dedupeFileInput">Upload CSV or JSON (including Instagram exports)</label>
+                                <input type="file" id="dedupeFileInput" accept=".csv,.json,.txt">
+                            </div>
+                            <div class="field">
+                                <label for="dedupePlatformSelect">Default Platform</label>
+                                <select id="dedupePlatformSelect">
+                                    <option value="x">X / Twitter</option>
+                                    <option value="youtube">YouTube</option>
+                                    <option value="instagram">Instagram</option>
+                                    <option value="bluesky">Bluesky</option>
+                                    <option value="github">GitHub</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="dedupeTextInput">Raw CSV / JSON Payload</label>
+                            <textarea id="dedupeTextInput" rows="5" placeholder="platform,handle,display_name,followers,bio,external_url"></textarea>
+                        </div>
+                        <div class="toolbar">
+                            <button type="button" id="runDedupeBtn" class="btn btn-white">Deduplicate &amp; Score</button>
+                            <button type="button" id="dedupeExportCsvBtn" class="btn btn-outline" disabled>Export CSV</button>
+                            <button type="button" id="dedupeExportJsonBtn" class="btn btn-ghost" disabled>Export JSON</button>
+                        </div>
+                    </div>
+
+                    <div class="kpi-strip kpi-four">
+                        <div class="kpi-cell"><span class="kpi-label">ROWS READ</span><strong class="kpi-val" id="dedupeRowsRead">0</strong></div>
+                        <div class="kpi-cell"><span class="kpi-label">UNIQUE ENTITIES</span><strong class="kpi-val" id="dedupeUnique">0</strong></div>
+                        <div class="kpi-cell"><span class="kpi-label"><i class="dot-inline dot-green"></i>DUPLICATES REMOVED</span><strong class="kpi-val" id="dedupeRemoved">0</strong></div>
+                        <div class="kpi-cell"><span class="kpi-label">APPROVED / REVIEW</span><strong class="kpi-val" id="dedupeApprovedReview">0 / 0</strong></div>
+                    </div>
+
+                    <div class="surface table-surface">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Platform</th>
+                                    <th>Handle</th>
+                                    <th>Display Name</th>
+                                    <th>Score</th>
+                                    <th>Status</th>
+                                    <th>Signals / Flags</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dedupeTableBody">
+                                <tr><td colspan="6" class="empty-cell">Load a sample or paste CSV/JSON above.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- View 7: Credential Vault -->
+                <section class="tab-panel" id="tab-credentials">
+                    <div class="callout">
+                        Credentials added below are stored strictly locally in <code>data/credentials.local.json</code> (gitignored) and masked across API responses (<code>••••abcd</code>). Bluesky Live &amp; Demo modes require zero keys.
+                    </div>
+                    <div class="surface">
+                        <h3 class="mb-sm">Register API Credential Slot</h3>
+                        <form id="credForm" class="cred-form">
+                            <div class="field">
+                                <label for="credPlatformSelect">Platform</label>
+                                <select id="credPlatformSelect">
+                                    <option value="x">X / Twitter (API v2 Bearer)</option>
+                                    <option value="youtube">YouTube (Data API v3 Key)</option>
+                                    <option value="instagram">Instagram (Meta Token + IG User ID)</option>
+                                    <option value="github">GitHub (Personal Access Token)</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="credLabelInput">Slot Label</label>
+                                <input type="text" id="credLabelInput" required placeholder="e.g. App Key #1">
+                            </div>
+                            <div class="field">
+                                <label for="credTokenInput">Bearer Token / API Key</label>
+                                <input type="password" id="credTokenInput" required autocomplete="off" placeholder="Paste token or key">
+                            </div>
+                            <div class="field hidden" id="credExtraField">
+                                <label for="credExtraInput">IG Business User ID</label>
+                                <input type="text" id="credExtraInput" placeholder="Numeric IG Account ID">
+                            </div>
+                            <div class="field align-end">
+                                <button type="submit" class="btn btn-white">Add Slot</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="surface table-surface">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Platform</th>
+                                    <th>Label</th>
+                                    <th>Masked Secret</th>
+                                    <th>Requests</th>
+                                    <th>Health</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="credTableBody">
+                                <tr><td colspan="6" class="empty-cell">No credential slots registered.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- Slide-Over Run Configuration Drawer -->
+    <aside class="config-drawer hidden" id="configDrawer" aria-label="Run Configuration Drawer">
+        <div class="drawer-head">
+            <div>
+                <h2>Run Configuration</h2>
+                <p class="muted" id="platformHint"></p>
+            </div>
+            <button type="button" id="closeConfigBtn" class="btn-icon" aria-label="Close Configuration">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3l10 10M13 3L3 13"/></svg>
+            </button>
+        </div>
+
+        <div class="drawer-body">
+            <div class="drawer-section">
+                <h3>Targeting &amp; Seeds</h3>
                 <div class="field">
                     <label for="presetSelect">Niche Preset</label>
                     <select id="presetSelect"></select>
@@ -55,9 +523,13 @@
                     <input type="text" id="seedHandlesInput" placeholder="karpathy_lab, hf_hub_sim">
                 </div>
                 <div class="field">
-                    <label for="searchQueryInput">Fallback Search Query (when seeds empty)</label>
+                    <label for="searchQueryInput">Fallback Search Query</label>
                     <input type="text" id="searchQueryInput" placeholder="machine learning open source">
                 </div>
+            </div>
+
+            <div class="drawer-section">
+                <h3>Signal Scoring</h3>
                 <div class="field">
                     <label for="whitelistInput">Whitelist Keywords (+18 pts each)</label>
                     <textarea id="whitelistInput" rows="2"></textarea>
@@ -78,9 +550,9 @@
                 </div>
 
                 <details class="advanced-rules">
-                    <summary>Ambiguous Name / Suffix Disambiguation & Thresholds</summary>
+                    <summary>Ambiguity Disambiguation &amp; Thresholds</summary>
                     <div class="field">
-                        <label for="ambiguousInput">Ambiguous Tokens (routed to Needs Review if &lt;2 whitelist hits)</label>
+                        <label for="ambiguousInput">Ambiguous Tokens (routed to Triage if &lt;2 whitelist hits)</label>
                         <input type="text" id="ambiguousInput">
                     </div>
                     <div class="field">
@@ -108,16 +580,14 @@
                         </div>
                     </div>
                 </details>
-            </section>
+            </div>
 
-            <section class="panel">
-                <div class="panel-header">
-                    <h2>3. Workers & Interval</h2>
-                </div>
+            <div class="drawer-section">
+                <h3>Execution Pacing</h3>
                 <div class="field">
                     <div class="label-inline">
                         <label for="workersSlider">Parallel Workers</label>
-                        <strong id="workersValue">3</strong>
+                        <strong class="mono" id="workersValue">3</strong>
                     </div>
                     <input type="range" id="workersSlider" min="1" max="8" value="3">
                 </div>
@@ -137,278 +607,18 @@
                         <input type="number" id="maxDepthInput" min="1" max="3" value="2">
                     </div>
                     <div class="field">
-                        <label for="maxProfilesInput">Max Profiles</label>
+                        <label for="maxProfilesInput">Max Entities</label>
                         <input type="number" id="maxProfilesInput" min="5" max="300" value="35">
                     </div>
                 </div>
+            </div>
+        </div>
 
-                <div class="control-buttons">
-                    <button type="button" id="startBtn" class="btn btn-primary">Start</button>
-                    <button type="button" id="pauseBtn" class="btn btn-secondary" disabled>Pause</button>
-                    <button type="button" id="stopBtn" class="btn btn-danger" disabled>Stop</button>
-                    <button type="button" id="newSearchBtn" class="btn btn-ghost">New Search</button>
-                </div>
-            </section>
-        </aside>
-
-        <!-- Right Main Workspace -->
-        <main class="main-area">
-            <nav class="tabs" id="mainTabs" role="tablist">
-                <button type="button" class="tab active" data-tab="overview">Overview & Workers</button>
-                <button type="button" class="tab" data-tab="profiles">Discovered Profiles <span id="tabProfilesBadge" class="count-pill">0</span></button>
-                <button type="button" class="tab" data-tab="review">Needs Review <span id="tabReviewBadge" class="count-pill pill-warn">0</span></button>
-                <button type="button" class="tab" data-tab="graph">Network Graph</button>
-                <button type="button" class="tab" data-tab="dedupe">Import & Deduplicate</button>
-                <button type="button" class="tab" data-tab="credentials">API Key Pool</button>
-            </nav>
-
-            <!-- Tab 1: Overview & Workers -->
-            <section class="tab-panel active" id="tab-overview">
-                <div class="kpi-grid">
-                    <div class="kpi-card">
-                        <span class="kpi-label">Unique Profiles</span>
-                        <strong class="kpi-value" id="kpiUnique">0</strong>
-                    </div>
-                    <div class="kpi-card kpi-approved">
-                        <span class="kpi-label">Approved</span>
-                        <strong class="kpi-value" id="kpiApproved">0</strong>
-                    </div>
-                    <div class="kpi-card kpi-review">
-                        <span class="kpi-label">Needs Review</span>
-                        <strong class="kpi-value" id="kpiReview">0</strong>
-                    </div>
-                    <div class="kpi-card kpi-rejected">
-                        <span class="kpi-label">Rejected</span>
-                        <strong class="kpi-value" id="kpiRejected">0</strong>
-                    </div>
-                    <div class="kpi-card">
-                        <span class="kpi-label">Duplicates Skipped</span>
-                        <strong class="kpi-value" id="kpiDupes">0</strong>
-                    </div>
-                    <div class="kpi-card">
-                        <span class="kpi-label">Total Nodes Processed</span>
-                        <strong class="kpi-value" id="kpiProcessed">0</strong>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-head">
-                        <h3>Run Progress</h3>
-                        <span id="progressText" class="muted">0 / 35 profiles</span>
-                    </div>
-                    <div class="progress-track">
-                        <div class="progress-fill" id="progressBar"></div>
-                    </div>
-                </div>
-
-                <div class="overview-split">
-                    <div class="card">
-                        <div class="card-head">
-                            <h3>Worker Pool Status</h3>
-                            <span id="workersSummary" class="muted">Configured: 3</span>
-                        </div>
-                        <div id="workersGrid" class="workers-grid">
-                            <p class="empty-msg">Press Start to spawn parallel discovery workers.</p>
-                        </div>
-                    </div>
-
-                    <div class="card">
-                        <div class="card-head">
-                            <h3>Live Execution Logs</h3>
-                        </div>
-                        <div id="logsStream" class="logs-box">
-                            <p class="empty-msg">No logs recorded yet.</p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Tab 2: Discovered Profiles -->
-            <section class="tab-panel" id="tab-profiles">
-                <div class="toolbar">
-                    <input type="text" id="profileSearchInput" class="search-input" placeholder="Filter by @handle, name, or bio...">
-                    <select id="profileStatusFilter">
-                        <option value="">All Statuses</option>
-                        <option value="approved">Approved</option>
-                        <option value="review">Needs Review</option>
-                        <option value="rejected">Rejected</option>
-                    </select>
-                    <select id="profileSortSelect">
-                        <option value="score_desc">Sort: Score &darr;</option>
-                        <option value="followers_desc">Sort: Followers &darr;</option>
-                        <option value="depth_asc">Sort: BFS Depth &uarr;</option>
-                        <option value="recent">Sort: Most Recent</option>
-                    </select>
-                    <button type="button" id="exportCsvBtn" class="btn btn-secondary">Export CSV</button>
-                    <button type="button" id="exportJsonBtn" class="btn btn-ghost">Export JSON</button>
-                </div>
-
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Profile</th>
-                                <th>Followers</th>
-                                <th>Depth</th>
-                                <th>Score</th>
-                                <th>Matched Signals</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody id="profilesTableBody">
-                            <tr><td colspan="6" class="empty-cell">No profiles discovered yet. Select a platform and press Start.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <!-- Tab 3: Needs Review -->
-            <section class="tab-panel" id="tab-review">
-                <div class="info-banner">
-                    Borderline profiles and accounts matching unisex/ambiguous tokens or suffix variants appear here for fast manual triage instead of silently polluting exports.
-                </div>
-                <div id="reviewQueueList" class="review-list">
-                    <p class="empty-msg">No profiles awaiting manual review.</p>
-                </div>
-            </section>
-
-            <!-- Tab 4: Network Graph -->
-            <section class="tab-panel" id="tab-graph">
-                <div class="toolbar">
-                    <label class="checkbox-inline">
-                        <input type="checkbox" id="hideRejectedGraph"> Hide rejected nodes
-                    </label>
-                    <span id="graphStats" class="muted">0 nodes · 0 edges</span>
-                    <button type="button" id="resetGraphBtn" class="btn btn-ghost">Reset View</button>
-                </div>
-                <div class="graph-stage">
-                    <canvas id="graphCanvas"></canvas>
-                    <div id="graphTooltip" class="graph-tooltip hidden"></div>
-                    <div class="graph-legend">
-                        <span><i class="dot dot-seed"></i> Seed</span>
-                        <span><i class="dot dot-approved"></i> Approved</span>
-                        <span><i class="dot dot-review"></i> Needs Review</span>
-                        <span><i class="dot dot-rejected"></i> Rejected</span>
-                    </div>
-                </div>
-                <div id="graphInspector" class="graph-inspector hidden"></div>
-            </section>
-
-            <!-- Tab 5: Import & Deduplicate -->
-            <section class="tab-panel" id="tab-dedupe">
-                <div class="card">
-                    <div class="card-head">
-                        <h3>Import, Normalize, Deduplicate &amp; Re-Score Exports</h3>
-                        <button type="button" id="loadSampleCsvBtn" class="btn btn-secondary">Load Sample Messy CSV</button>
-                    </div>
-                    <div class="dedupe-controls">
-                        <div class="field">
-                            <label for="dedupeFileInput">Upload CSV or JSON (including Instagram official export JSON)</label>
-                            <input type="file" id="dedupeFileInput" accept=".csv,.json,.txt">
-                        </div>
-                        <div class="field">
-                            <label for="dedupePlatformSelect">Default Platform (if column omitted)</label>
-                            <select id="dedupePlatformSelect">
-                                <option value="x">X / Twitter</option>
-                                <option value="youtube">YouTube</option>
-                                <option value="instagram">Instagram</option>
-                                <option value="bluesky">Bluesky</option>
-                                <option value="github">GitHub</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <label for="dedupeTextInput">Or paste CSV / JSON rows below:</label>
-                        <textarea id="dedupeTextInput" rows="5" placeholder="platform,handle,display_name,followers,bio,external_url"></textarea>
-                    </div>
-                    <div class="toolbar">
-                        <button type="button" id="runDedupeBtn" class="btn btn-primary">Deduplicate &amp; Filter</button>
-                        <button type="button" id="dedupeExportCsvBtn" class="btn btn-secondary" disabled>Export Cleaned CSV</button>
-                        <button type="button" id="dedupeExportJsonBtn" class="btn btn-ghost" disabled>Export Cleaned JSON</button>
-                    </div>
-                </div>
-
-                <div class="kpi-grid kpi-compact">
-                    <div class="kpi-card"><span class="kpi-label">Rows Read</span><strong class="kpi-value" id="dedupeRowsRead">0</strong></div>
-                    <div class="kpi-card"><span class="kpi-label">Unique Profiles</span><strong class="kpi-value" id="dedupeUnique">0</strong></div>
-                    <div class="kpi-card kpi-approved"><span class="kpi-label">Duplicates Removed</span><strong class="kpi-value" id="dedupeRemoved">0</strong></div>
-                    <div class="kpi-card"><span class="kpi-label">Approved / Review</span><strong class="kpi-value" id="dedupeApprovedReview">0 / 0</strong></div>
-                </div>
-
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Platform</th>
-                                <th>Handle</th>
-                                <th>Display Name</th>
-                                <th>Score</th>
-                                <th>Status</th>
-                                <th>Notes / Ambiguities</th>
-                            </tr>
-                        </thead>
-                        <tbody id="dedupeTableBody">
-                            <tr><td colspan="6" class="empty-cell">Load a sample or paste CSV/JSON above to deduplicate and filter profiles.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            <!-- Tab 6: API Key Pool -->
-            <section class="tab-panel" id="tab-credentials">
-                <div class="info-banner" id="credPrivacyNotice">
-                    All API tokens added here are persisted locally in <code>data/credentials.local.json</code> (gitignored) and never committed or exposed in API responses beyond the last 4 characters.
-                </div>
-                <div class="card">
-                    <h3>Add API Key / Token Slot</h3>
-                    <form id="credForm" class="cred-form">
-                        <div class="field">
-                            <label for="credPlatformSelect">Platform</label>
-                            <select id="credPlatformSelect">
-                                <option value="x">X / Twitter (API v2 Bearer Token)</option>
-                                <option value="youtube">YouTube (Data API v3 Key)</option>
-                                <option value="instagram">Instagram (Meta Business Token + IG User ID)</option>
-                                <option value="github">GitHub (Optional Personal Access Token)</option>
-                            </select>
-                        </div>
-                        <div class="field">
-                            <label for="credLabelInput">Account / App Label</label>
-                            <input type="text" id="credLabelInput" required placeholder="e.g. App Key #1">
-                        </div>
-                        <div class="field">
-                            <label for="credTokenInput">Bearer Token / API Key</label>
-                            <input type="password" id="credTokenInput" required autocomplete="off" placeholder="Paste official API token or key">
-                        </div>
-                        <div class="field hidden" id="credExtraField">
-                            <label for="credExtraInput">IG Business User ID</label>
-                            <input type="text" id="credExtraInput" placeholder="Numeric Instagram Business Account ID">
-                        </div>
-                        <div class="field cred-submit-col">
-                            <button type="submit" class="btn btn-primary">Add Credential Slot</button>
-                        </div>
-                    </form>
-                </div>
-
-                <div class="table-wrap">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Platform</th>
-                                <th>Label</th>
-                                <th>Masked Key</th>
-                                <th>Usage</th>
-                                <th>Status</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="credTableBody">
-                            <tr><td colspan="6" class="empty-cell">No API keys configured yet. Bluesky Live &amp; Demo Simulator work without keys.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-        </main>
-    </div>
+        <div class="drawer-foot">
+            <button type="button" id="drawerDoneBtn" class="btn btn-outline">Close</button>
+            <button type="button" id="drawerStartBtn" class="btn btn-white">Apply &amp; Start Run</button>
+        </div>
+    </aside>
 
     <script src="demo-engine.js"></script>
     <script src="app.js"></script>

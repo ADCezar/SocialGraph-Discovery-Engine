@@ -145,6 +145,66 @@ class TestHttpApi(unittest.TestCase):
         self.assertEqual(ded["duplicates_removed"], 1)
         self.assertEqual(ded["unique_count"], 1)
 
+    def test_relationship_audit_compare_live_and_snapshots(self) -> None:
+        st, _, cmp_raw = self._req(
+            "/api/audit/compare",
+            method="POST",
+            body={
+                "platform": "instagram",
+                "followers_content": "@alice\n@bob\n",
+                "following_content": "@alice\n@charlie\n@brand_acc\n",
+                "ignore_handles": ["brand_acc"],
+            },
+        )
+        self.assertEqual(st, 200)
+        cmp_res = json.loads(cmp_raw)
+        self.assertEqual(cmp_res["stats"]["not_following_back_count"], 1)
+        self.assertEqual(cmp_res["not_following_back"][0]["normalized_handle"], "charlie")
+
+        # Save snapshot -> diff against it
+        st, _, snap_raw = self._req(
+            "/api/audit/snapshots",
+            method="POST",
+            body={
+                "platform": "instagram",
+                "account_label": "test_acc",
+                "followers": cmp_res["raw_followers"],
+                "following": cmp_res["raw_following"],
+            },
+        )
+        self.assertEqual(st, 201)
+        snap_id = json.loads(snap_raw)["snapshot"]["id"]
+
+        st, _, list_raw = self._req("/api/audit/snapshots")
+        self.assertEqual(st, 200)
+        self.assertEqual(len(json.loads(list_raw)["snapshots"]), 1)
+
+        # Live/demo handle audit using saved snapshot where @bob unfollowed
+        st, _, diff_raw = self._req(
+            "/api/audit/compare",
+            method="POST",
+            body={
+                "platform": "instagram",
+                "followers_content": "@alice\n",
+                "following_content": "@alice\n@charlie\n",
+                "snapshot_id": snap_id,
+            },
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(json.loads(diff_raw)["stats"]["recent_unfollowers_count"], 1)
+
+        # Live/demo handle audit endpoint
+        st, _, live_raw = self._req(
+            "/api/audit/live",
+            method="POST",
+            body={"platform": "x", "mode": "demo", "handle": "karpathy_lab"},
+        )
+        self.assertEqual(st, 200)
+        self.assertGreater(json.loads(live_raw)["stats"]["followers_count"], 0)
+
+        st, _, _ = self._req(f"/api/audit/snapshots/{snap_id}", method="DELETE")
+        self.assertEqual(st, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -107,6 +107,15 @@ class DiscoveryDatabase:
                     message TEXT NOT NULL,
                     FOREIGN KEY (run_id) REFERENCES runs(id) ON DELETE CASCADE
                 );
+
+                CREATE TABLE IF NOT EXISTS audit_snapshots (
+                    id TEXT PRIMARY KEY,
+                    platform TEXT NOT NULL,
+                    account_label TEXT NOT NULL,
+                    followers_json TEXT NOT NULL,
+                    following_json TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
                 """
             )
             self._conn.commit()
@@ -442,3 +451,77 @@ class DiscoveryDatabase:
                 (run_id, limit),
             ).fetchall()
             return [dict(r) for r in reversed(rows)]
+
+    # Relationship Audit Snapshots
+    def save_audit_snapshot(
+        self,
+        platform: str,
+        account_label: str,
+        followers: List[Dict[str, Any]],
+        following: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        snap_id = uuid.uuid4().hex[:10]
+        now = time.time()
+        clean_label = str(account_label or "manual-export").strip()[:80]
+        clean_plat = str(platform or "instagram").strip().lower()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO audit_snapshots (id, platform, account_label, followers_json, following_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (snap_id, clean_plat, clean_label, json.dumps(followers), json.dumps(following), now),
+            )
+            self._conn.commit()
+        return {
+            "id": snap_id,
+            "platform": clean_plat,
+            "account_label": clean_label,
+            "followers_count": len(followers),
+            "following_count": len(following),
+            "created_at": now,
+        }
+
+    def list_audit_snapshots(self, limit: int = 20) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, platform, account_label, followers_json, following_json, created_at FROM audit_snapshots ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            result = []
+            for r in rows:
+                followers = json.loads(r["followers_json"])
+                following = json.loads(r["following_json"])
+                result.append(
+                    {
+                        "id": r["id"],
+                        "platform": r["platform"],
+                        "account_label": r["account_label"],
+                        "followers_count": len(followers),
+                        "following_count": len(following),
+                        "created_at": r["created_at"],
+                    }
+                )
+            return result
+
+    def get_audit_snapshot(self, snapshot_id: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM audit_snapshots WHERE id = ?", (snapshot_id,)
+            ).fetchone()
+            if not row:
+                return None
+            return {
+                "id": row["id"],
+                "platform": row["platform"],
+                "account_label": row["account_label"],
+                "followers": json.loads(row["followers_json"]),
+                "following": json.loads(row["following_json"]),
+                "created_at": row["created_at"],
+            }
+
+    def delete_audit_snapshot(self, snapshot_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM audit_snapshots WHERE id = ?", (snapshot_id,))
+            self._conn.commit()
+            return cur.rowcount > 0

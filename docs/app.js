@@ -1,4 +1,14 @@
 (function () {
+    const TAB_TITLES = {
+        overview: 'Telemetry',
+        profiles: 'Entities',
+        review: 'Triage Queue',
+        graph: 'Graph Topology',
+        audit: 'Relationship Audit',
+        dedupe: 'Deduplicator',
+        credentials: 'Credential Vault'
+    };
+
     const appState = {
         backendOnline: false,
         meta: { platforms: [], presets: [] },
@@ -9,6 +19,10 @@
         pollTimer: null,
         profiles: [],
         dedupeResult: null,
+        auditMode: 'export',
+        auditCat: 'not_following_back',
+        auditResult: null,
+        auditLastPayload: null,
         graphData: { nodes: [], edges: [] },
         graphTransform: { x: 0, y: 0, scale: 1 },
         graphLayout: new Map(),
@@ -19,11 +33,22 @@
     const $ = (id) => document.getElementById(id);
 
     const els = {
+        navRail: $('navRail'),
+        navBackdrop: $('navBackdrop'),
+        mobileNavBtn: $('mobileNavBtn'),
+        activeViewTitle: $('activeViewTitle'),
         runtimeBadge: $('runtimeModeBadge'),
+        railSummary: $('railConfigSummary'),
         statusBadge: $('runStatusBadge'),
         platformPills: $('platformPills'),
         platformHint: $('platformHint'),
         modeSegmented: $('modeSegmented'),
+        openConfigBtn: $('openConfigBtn'),
+        closeConfigBtn: $('closeConfigBtn'),
+        configDrawer: $('configDrawer'),
+        drawerBackdrop: $('drawerBackdrop'),
+        drawerDoneBtn: $('drawerDoneBtn'),
+        drawerStartBtn: $('drawerStartBtn'),
         presetSelect: $('presetSelect'),
         seedInput: $('seedHandlesInput'),
         queryInput: $('searchQueryInput'),
@@ -73,6 +98,40 @@
         graphCanvas: $('graphCanvas'),
         graphTooltip: $('graphTooltip'),
         graphInspector: $('graphInspector'),
+        // Audit elements
+        auditModeSeg: $('auditModeSegmented'),
+        loadSampleAuditBtn: $('loadSampleAuditBtn'),
+        auditExportPanel: $('auditExportPanel'),
+        auditLivePanel: $('auditLivePanel'),
+        auditFollowersFile: $('auditFollowersFile'),
+        auditFollowersText: $('auditFollowersText'),
+        auditFollowingFile: $('auditFollowingFile'),
+        auditFollowingText: $('auditFollowingText'),
+        auditPlatformSelect: $('auditPlatformSelect'),
+        auditSnapshotSelect: $('auditSnapshotSelect'),
+        auditIgnoreInput: $('auditIgnoreInput'),
+        runAuditCompareBtn: $('runAuditCompareBtn'),
+        auditLivePlatform: $('auditLivePlatform'),
+        auditLiveMode: $('auditLiveMode'),
+        auditLiveHandle: $('auditLiveHandle'),
+        runAuditLiveBtn: $('runAuditLiveBtn'),
+        auditFollowingCount: $('auditFollowingCount'),
+        auditFollowersCount: $('auditFollowersCount'),
+        auditMutualsCount: $('auditMutualsCount'),
+        auditNotBackCount: $('auditNotBackCount'),
+        auditRatio: $('auditRatio'),
+        auditSubTabs: $('auditSubTabs'),
+        auditCatNotBack: $('auditCatNotBack'),
+        auditCatFans: $('auditCatFans'),
+        auditCatMutuals: $('auditCatMutuals'),
+        auditCatUnf: $('auditCatUnf'),
+        auditSearchInput: $('auditSearchInput'),
+        saveAuditSnapshotBtn: $('saveAuditSnapshotBtn'),
+        auditExportCsvBtn: $('auditExportCsvBtn'),
+        auditExportJsonBtn: $('auditExportJsonBtn'),
+        auditTableBody: $('auditTableBody'),
+        auditSnapshotsList: $('auditSnapshotsList'),
+        // Deduplicator & Credentials
         loadSampleCsvBtn: $('loadSampleCsvBtn'),
         dedupeFileInput: $('dedupeFileInput'),
         dedupePlatSelect: $('dedupePlatformSelect'),
@@ -116,6 +175,22 @@
         return data;
     }
 
+    function updateRailSummary() {
+        const preset = appState.meta.presets.find(p => p.id === appState.presetId);
+        const pName = preset ? preset.name.split('&')[0].trim() : appState.presetId;
+        els.railSummary.textContent = `${els.workersSlider.value} workers · ${pName}`;
+    }
+
+    function setDrawerOpen(open) {
+        els.configDrawer.classList.toggle('hidden', !open);
+        els.drawerBackdrop.classList.toggle('hidden', !open);
+    }
+
+    function setMobileNavOpen(open) {
+        els.navRail.classList.toggle('open', open);
+        els.navBackdrop.classList.toggle('hidden', !open);
+    }
+
     function buildConfigFromForm() {
         return {
             platform: appState.platform,
@@ -153,6 +228,7 @@
         els.domainsInput.value = (preset.target_domains || []).join(', ');
         els.ambiguousInput.value = (preset.ambiguous_tokens || []).join(', ');
         els.suffixesInput.value = (preset.disambiguation_suffixes || []).join(', ');
+        updateRailSummary();
     }
 
     function renderPlatformControls() {
@@ -174,10 +250,12 @@
     }
 
     function updateControlButtons(status) {
-        els.statusBadge.textContent = (status || 'idle').toUpperCase();
-        els.statusBadge.className = `badge badge-${status || 'idle'}`;
-        const running = status === 'running';
-        const paused = status === 'paused';
+        const st = status || 'idle';
+        els.statusBadge.className = `status-pill pill-${st}`;
+        const txtEl = els.statusBadge.querySelector('.status-text');
+        if (txtEl) txtEl.textContent = st.toUpperCase();
+        const running = st === 'running';
+        const paused = st === 'paused';
         els.startBtn.disabled = running || paused;
         els.pauseBtn.disabled = !(running || paused);
         els.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
@@ -199,10 +277,10 @@
 
         const pct = Math.min(100, Math.round((unique / Math.max(1, cap)) * 100));
         els.progressBar.style.width = `${pct}%`;
-        els.progressText.textContent = `${unique} / ${cap} profiles (${pct}%)`;
+        els.progressText.textContent = `${unique} / ${cap} entities (${pct}%)`;
 
         els.workersSummary.textContent = workers.length
-            ? `Active pool: ${workers.length} worker(s)`
+            ? `Active pool: ${workers.length} thread(s)`
             : `Configured: ${els.workersSlider.value}`;
 
         if (!workers.length) {
@@ -211,11 +289,11 @@
             els.workersGrid.innerHTML = workers.map(w => `
                 <div class="worker-row">
                     <div>
-                        <strong>${escapeHtml(w.worker_id)}</strong>
-                        <span class="muted">· slot: ${escapeHtml(w.slot_label || '-')}</span>
+                        <strong class="mono">${escapeHtml(w.worker_id)}</strong>
+                        <span class="muted"> · ${escapeHtml(w.slot_label || '-')}</span>
                     </div>
                     <div>
-                        <span class="muted">${w.current_handle ? `@${escapeHtml(w.current_handle)}` : `${w.processed_count} saved`}</span>
+                        <span class="mono muted">${w.current_handle ? `@${escapeHtml(w.current_handle)}` : `${w.processed_count} saved`}</span>
                         <span class="status-tag status-${w.state === 'fetching' ? 'approved' : (w.state === 'paused' || w.state === 'rate_limited' ? 'review' : 'rejected')}">${escapeHtml(w.state)}</span>
                     </div>
                 </div>
@@ -223,7 +301,7 @@
         }
 
         if (!logs.length) {
-            els.logsStream.innerHTML = '<p class="empty-msg">No logs recorded yet.</p>';
+            els.logsStream.innerHTML = '<p class="empty-msg">Awaiting execution telemetry...</p>';
         } else {
             els.logsStream.innerHTML = logs.map(l => {
                 const t = new Date((l.ts || Date.now() / 1000) * 1000).toLocaleTimeString();
@@ -235,7 +313,7 @@
 
     function renderProfilesTable(profiles) {
         if (!profiles.length) {
-            els.profilesBody.innerHTML = '<tr><td colspan="6" class="empty-cell">No profiles match the current filter.</td></tr>';
+            els.profilesBody.innerHTML = '<tr><td colspan="6" class="empty-cell">No entities match the active filter.</td></tr>';
             return;
         }
         els.profilesBody.innerHTML = profiles.map(p => {
@@ -250,14 +328,14 @@
                         <div>${escapeHtml(p.display_name || '')}</div>
                         <div class="bio-snippet">${escapeHtml(p.bio || '')}</div>
                     </td>
-                    <td>${p.followers != null ? Number(p.followers).toLocaleString() : '—'}</td>
-                    <td>${p.depth ?? 0}</td>
-                    <td>
+                    <td class="mono">${p.followers != null ? Number(p.followers).toLocaleString() : '—'}</td>
+                    <td class="mono">${p.depth ?? 0}</td>
+                    <td class="mono">
                         <strong>${p.score}</strong>
                         <div class="score-bar"><span style="width:${p.score}%"></span></div>
                     </td>
                     <td><div class="pill-list">${wlPills}${flagPills}${blPills}</div></td>
-                    <td><span class="status-tag status-${status}">${status === 'review' ? 'Needs Review' : status}</span></td>
+                    <td><span class="status-tag status-${status}">${status === 'review' ? 'Triage' : status}</span></td>
                 </tr>
             `;
         }).join('');
@@ -266,7 +344,7 @@
     function renderReviewQueue(profiles) {
         const pending = profiles.filter(p => (p.effective_status || p.status) === 'review');
         if (!pending.length) {
-            els.reviewList.innerHTML = '<p class="empty-msg">No profiles currently awaiting manual review.</p>';
+            els.reviewList.innerHTML = '<p class="empty-msg">Triage queue is clear.</p>';
             return;
         }
         els.reviewList.innerHTML = pending.map(p => {
@@ -277,7 +355,7 @@
                     <div class="review-card-head">
                         <div>
                             <a class="profile-link" href="${escapeHtml(p.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(p.handle)}</a>
-                            <div><strong>${escapeHtml(p.display_name || p.handle)}</strong> · <span class="muted">${p.followers != null ? `${Number(p.followers).toLocaleString()} followers` : 'N/A'}</span></div>
+                            <div><strong>${escapeHtml(p.display_name || p.handle)}</strong> · <span class="mono muted">${p.followers != null ? `${Number(p.followers).toLocaleString()} followers` : 'N/A'}</span></div>
                         </div>
                         <span class="status-tag status-review">Score ${p.score}</span>
                     </div>
@@ -285,9 +363,9 @@
                     <div class="pill-list">${flags}${wl}</div>
                     <div class="muted">${escapeHtml((p.reasons || []).join(' · '))}</div>
                     <div class="review-actions">
-                        <button type="button" class="btn btn-primary btn-sm" data-review="approved">Approve</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-review="rejected">Reject</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-add-wl="${escapeHtml(p.handle)}">+ Whitelist</button>
+                        <button type="button" class="btn btn-white btn-sm" data-review="approved">Approve</button>
+                        <button type="button" class="btn btn-danger-outline btn-sm" data-review="rejected">Reject</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-add-wl="${escapeHtml(p.handle)}">+ Whitelist</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-add-bl="${escapeHtml(p.handle)}">+ Blacklist</button>
                     </div>
                 </article>
@@ -300,11 +378,11 @@
                 btn.addEventListener('click', () => handleReviewAction(pid, btn.dataset.review));
             });
             card.querySelector('[data-add-wl]')?.addEventListener('click', () => {
-                const tok = window.prompt('Enter token to append to Whitelist rules (leave blank to just approve):', '') || '';
+                const tok = window.prompt('Token to append to Whitelist rules (blank = approve only):', '') || '';
                 handleReviewAction(pid, 'approved', tok.trim(), '');
             });
             card.querySelector('[data-add-bl]')?.addEventListener('click', () => {
-                const tok = window.prompt('Enter token to append to Blacklist rules (leave blank to just reject):', '') || '';
+                const tok = window.prompt('Token to append to Blacklist rules (blank = reject only):', '') || '';
                 handleReviewAction(pid, 'rejected', '', tok.trim());
             });
         });
@@ -337,13 +415,13 @@
         await refreshActiveRun();
     }
 
-    // Network Graph Canvas
+    // Graph Canvas
     function layoutGraphNodes(nodes) {
         const w = els.graphCanvas.clientWidth || 760;
-        const h = els.graphCanvas.clientHeight || 480;
-        const cx = (w - 40) / 2;
-        const cy = (h - 36) / 2;
-        const maxR = Math.max(80, Math.min(w - 150, h - 88) * 0.44);
+        const h = els.graphCanvas.clientHeight || 500;
+        const cx = (w - 50) / 2;
+        const cy = (h - 38) / 2;
+        const maxR = Math.max(85, Math.min(w - 170, h - 96) * 0.44);
         const byDepth = new Map();
         nodes.forEach(n => {
             const d = n.depth || 0;
@@ -351,7 +429,7 @@
             byDepth.get(d).push(n);
         });
         for (const [depth, list] of byDepth.entries()) {
-            const radius = depth === 0 ? Math.min(72, list.length * 22) : Math.min(maxR, depth * 112);
+            const radius = depth === 0 ? Math.min(72, list.length * 22) : Math.min(maxR, depth * 116);
             list.forEach((n, idx) => {
                 if (!appState.graphLayout.has(n.id)) {
                     const angle = (idx / Math.max(1, list.length)) * Math.PI * 2 + depth * 0.4;
@@ -386,7 +464,7 @@
         ctx.translate(appState.graphTransform.x, appState.graphTransform.y);
         ctx.scale(appState.graphTransform.scale, appState.graphTransform.scale);
 
-        ctx.strokeStyle = 'rgba(139, 155, 176, 0.25)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.lineWidth = 1;
         edges.forEach(e => {
             const s = appState.graphLayout.get(e.source);
@@ -398,23 +476,23 @@
             ctx.stroke();
         });
 
-        const colors = { approved: '#10b981', review: '#f59e0b', rejected: '#f43f5e' };
+        const colors = { approved: '#22c55e', review: '#eab308', rejected: '#ef4444' };
         nodes.forEach(n => {
             const pos = appState.graphLayout.get(n.id);
             if (!pos) return;
-            const r = n.depth === 0 ? 9 : 6.5;
+            const r = n.depth === 0 ? 8 : 5.8;
             ctx.beginPath();
             ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-            ctx.fillStyle = colors[n.status] || '#8b9bb0';
+            ctx.fillStyle = colors[n.status] || '#8a8a93';
             ctx.fill();
             if (n.depth === 0) {
                 ctx.lineWidth = 2;
-                ctx.strokeStyle = '#38bdf8';
+                ctx.strokeStyle = '#60a5fa';
                 ctx.stroke();
             }
-            ctx.fillStyle = '#cbd5e1';
-            ctx.font = '10px sans-serif';
-            ctx.fillText(`@${n.handle}`, pos.x + r + 3, pos.y + 3);
+            ctx.fillStyle = '#d4d4d8';
+            ctx.font = '10px ui-monospace, monospace';
+            ctx.fillText(`@${n.handle}`, pos.x + r + 4, pos.y + 3);
         });
         ctx.restore();
     }
@@ -453,15 +531,15 @@
         updateControlButtons(runObj.status);
         renderOverview(runObj, workers, logs);
         renderProfilesTable(profiles);
-        // Fetch unfiltered review queue when filter hides review rows
-        let allProfiles = profiles;
+
+        let allReview = profiles;
         if (statusF && appState.backendOnline) {
             const rAll = await apiJson(`/api/runs/${appState.currentRunId}/profiles?status=review`);
-            allProfiles = rAll.profiles || [];
+            allReview = rAll.profiles || [];
         } else if (statusF) {
-            allProfiles = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, 'review');
+            allReview = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, 'review');
         }
-        renderReviewQueue(allProfiles);
+        renderReviewQueue(allReview);
         drawGraph();
 
         if (['completed', 'stopped', 'error'].includes(runObj.status) && appState.pollTimer) {
@@ -495,7 +573,7 @@
 
     async function handlePauseResume() {
         if (!appState.currentRunId) return;
-        const isPaused = els.statusBadge.textContent === 'PAUSED';
+        const isPaused = els.statusBadge.querySelector('.status-text')?.textContent === 'PAUSED';
         const action = isPaused ? 'resume' : 'pause';
         if (appState.backendOnline) {
             await apiJson(`/api/runs/${appState.currentRunId}/${action}`, { method: 'POST', body: '{}' });
@@ -517,7 +595,8 @@
     }
 
     async function handleNewSearch() {
-        if (appState.currentRunId && ['RUNNING', 'PAUSED'].includes(els.statusBadge.textContent)) {
+        const curText = els.statusBadge.querySelector('.status-text')?.textContent;
+        if (appState.currentRunId && ['RUNNING', 'PAUSED'].includes(curText)) {
             await handleStop();
         }
         if (appState.pollTimer) {
@@ -555,11 +634,155 @@
             window.open(`/api/runs/${appState.currentRunId}/export?format=${fmt}&status=${encodeURIComponent(statusF)}`, '_blank');
         } else {
             const list = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, els.profileStatus.value, els.profileSearch.value, els.profileSort.value);
-            if (fmt === 'json') {
-                downloadTextFile(`socialgraph_${appState.currentRunId}.json`, JSON.stringify(list, null, 2), 'application/json');
+            if (fmt === 'json') downloadTextFile(`socialgraph_${appState.currentRunId}.json`, JSON.stringify(list, null, 2), 'application/json');
+            else downloadTextFile(`socialgraph_${appState.currentRunId}.csv`, window.SocialGraphDemoEngine.toCsv(list), 'text/csv');
+        }
+    }
+
+    // Relationship Audit (Followers vs. Following)
+    async function refreshSnapshots() {
+        let snaps = [];
+        if (appState.backendOnline) {
+            const res = await apiJson('/api/audit/snapshots');
+            snaps = res.snapshots || [];
+        } else {
+            snaps = window.SocialGraphDemoEngine.listSnapshots();
+        }
+        els.auditSnapshotSelect.innerHTML = '<option value="">None (Current diff only)</option>' + snaps.map(s => {
+            const dt = new Date((s.created_at || 0) * 1000).toLocaleString();
+            return `<option value="${escapeHtml(s.id)}">${escapeHtml(s.account_label)} (${escapeHtml(s.platform)}) · ${s.followers_count} followers · ${dt}</option>`;
+        }).join('');
+
+        if (!snaps.length) {
+            els.auditSnapshotsList.innerHTML = '<p class="empty-msg">No snapshots saved yet. Run an audit and click Save Snapshot to track future unfollows.</p>';
+        } else {
+            els.auditSnapshotsList.innerHTML = snaps.map(s => {
+                const dt = new Date((s.created_at || 0) * 1000).toLocaleString();
+                return `
+                    <div class="snapshot-row">
+                        <div>
+                            <strong>${escapeHtml(s.account_label)}</strong>
+                            <span class="mono muted"> · ${escapeHtml(s.platform.toUpperCase())} · ${s.followers_count} followers / ${s.following_count} following · ${dt}</span>
+                        </div>
+                        <button type="button" class="btn btn-danger-outline btn-sm" data-del-snap="${escapeHtml(s.id)}">Delete</button>
+                    </div>
+                `;
+            }).join('');
+            els.auditSnapshotsList.querySelectorAll('[data-del-snap]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    if (appState.backendOnline) await apiJson(`/api/audit/snapshots/${btn.dataset.delSnap}`, { method: 'DELETE' });
+                    else window.SocialGraphDemoEngine.deleteSnapshot(btn.dataset.delSnap);
+                    await refreshSnapshots();
+                });
+            });
+        }
+    }
+
+    function renderAuditResults() {
+        const res = appState.auditResult;
+        if (!res) return;
+        const st = res.stats;
+        els.auditFollowingCount.textContent = String(st.following_count);
+        els.auditFollowersCount.textContent = String(st.followers_count);
+        els.auditMutualsCount.textContent = String(st.mutuals_count);
+        els.auditNotBackCount.textContent = String(st.not_following_back_count);
+        els.auditRatio.textContent = `${st.follow_back_ratio}%`;
+
+        els.auditCatNotBack.textContent = String(st.not_following_back_count);
+        els.auditCatFans.textContent = String(st.fans_only_count);
+        els.auditCatMutuals.textContent = String(st.mutuals_count);
+        els.auditCatUnf.textContent = String(st.recent_unfollowers_count);
+
+        els.saveAuditSnapshotBtn.disabled = false;
+        els.auditExportCsvBtn.disabled = false;
+        els.auditExportJsonBtn.disabled = false;
+
+        const list = res[appState.auditCat] || [];
+        const q = els.auditSearchInput.value.trim().toLowerCase();
+        const filtered = q ? list.filter(item => item.handle.toLowerCase().includes(q)) : list;
+
+        if (!filtered.length) {
+            els.auditTableBody.innerHTML = '<tr><td colspan="5" class="empty-cell">No accounts in this relationship bucket.</td></tr>';
+            return;
+        }
+
+        const catLabelMap = {
+            not_following_back: ['Not Following Back', 'rejected'],
+            fans_only: ['Fans Only', 'info'],
+            mutuals: ['Mutual', 'approved'],
+            recent_unfollowers: ['Unfollowed Since Snapshot', 'review']
+        };
+        const [tagText, tagCls] = catLabelMap[appState.auditCat] || ['Account', 'info'];
+
+        els.auditTableBody.innerHTML = filtered.map(item => `
+            <tr>
+                <td><a class="profile-link" href="${escapeHtml(item.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(item.handle)}</a></td>
+                <td class="mono">${escapeHtml(item.platform.toUpperCase())}</td>
+                <td><span class="status-tag status-${tagCls}">${tagText}</span></td>
+                <td class="mono muted">${item.timestamp ? new Date(item.timestamp * 1000).toLocaleDateString() : '—'}</td>
+                <td>
+                    ${appState.auditCat === 'not_following_back'
+                        ? `<button type="button" class="btn btn-outline btn-sm" data-audit-ignore="${escapeHtml(item.normalized_handle)}">+ Ignore</button>`
+                        : '<span class="muted">—</span>'}
+                </td>
+            </tr>
+        `).join('');
+
+        els.auditTableBody.querySelectorAll('[data-audit-ignore]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const h = btn.dataset.auditIgnore;
+                const cur = splitCsvList(els.auditIgnoreInput.value);
+                if (!cur.includes(h)) {
+                    cur.push(h);
+                    els.auditIgnoreInput.value = cur.join(', ');
+                }
+                if (appState.auditLastPayload?.type === 'live') runLiveAudit();
+                else runCompareAudit();
+            });
+        });
+    }
+
+    async function runCompareAudit() {
+        const followers_content = els.auditFollowersText.value;
+        const following_content = els.auditFollowingText.value;
+        const platform = els.auditPlatformSelect.value;
+        const ignore_handles = splitCsvList(els.auditIgnoreInput.value);
+        const snapshot_id = els.auditSnapshotSelect.value;
+        if (!followers_content.trim() && !following_content.trim()) return;
+
+        appState.auditLastPayload = { type: 'export', label: `${platform}-export` };
+        if (appState.backendOnline) {
+            appState.auditResult = await apiJson('/api/audit/compare', {
+                method: 'POST',
+                body: JSON.stringify({ platform, followers_content, following_content, ignore_handles, snapshot_id })
+            });
+        } else {
+            appState.auditResult = window.SocialGraphDemoEngine.compareAudit(followers_content, following_content, ignore_handles, snapshot_id, platform);
+        }
+        renderAuditResults();
+    }
+
+    async function runLiveAudit() {
+        const platform = els.auditLivePlatform.value;
+        const mode = els.auditLiveMode.value;
+        const handle = els.auditLiveHandle.value.trim();
+        const ignore_handles = splitCsvList(els.auditIgnoreInput.value);
+        const snapshot_id = els.auditSnapshotSelect.value;
+        if (!handle) return;
+
+        appState.auditLastPayload = { type: 'live', label: handle };
+        try {
+            if (appState.backendOnline) {
+                appState.auditResult = await apiJson('/api/audit/live', {
+                    method: 'POST',
+                    body: JSON.stringify({ platform, mode, handle, limit: 80, ignore_handles, snapshot_id })
+                });
             } else {
-                downloadTextFile(`socialgraph_${appState.currentRunId}.csv`, window.SocialGraphDemoEngine.toCsv(list), 'text/csv');
+                appState.auditResult = await window.SocialGraphDemoEngine.runLiveAudit(platform, mode, handle, ignore_handles, snapshot_id);
             }
+            renderAuditResults();
+        } catch (err) {
+            window.alert(err.message);
         }
     }
 
@@ -573,26 +796,23 @@
             list = window.SocialGraphDemoEngine.listCredentials();
         }
         if (!list.length) {
-            els.credBody.innerHTML = '<tr><td colspan="6" class="empty-cell">No API keys configured yet. Bluesky Live &amp; Demo Simulator work without keys.</td></tr>';
+            els.credBody.innerHTML = '<tr><td colspan="6" class="empty-cell">No credential slots registered.</td></tr>';
             return;
         }
         els.credBody.innerHTML = list.map(c => `
             <tr>
-                <td><strong>${escapeHtml(c.platform.toUpperCase())}</strong></td>
+                <td class="mono"><strong>${escapeHtml(c.platform.toUpperCase())}</strong></td>
                 <td>${escapeHtml(c.label)}</td>
                 <td><code>${escapeHtml(c.token_masked)}</code></td>
-                <td>${c.usage_count || 0}</td>
+                <td class="mono">${c.usage_count || 0}</td>
                 <td><span class="status-tag status-${c.last_error ? 'review' : 'approved'}">${c.last_error ? escapeHtml(c.last_error) : 'Ready'}</span></td>
-                <td><button type="button" class="btn btn-danger btn-sm" data-del-cred="${escapeHtml(c.id)}">Delete</button></td>
+                <td><button type="button" class="btn btn-danger-outline btn-sm" data-del-cred="${escapeHtml(c.id)}">Delete</button></td>
             </tr>
         `).join('');
         els.credBody.querySelectorAll('[data-del-cred]').forEach(btn => {
             btn.addEventListener('click', async () => {
-                if (appState.backendOnline) {
-                    await apiJson(`/api/credentials/${btn.dataset.delCred}`, { method: 'DELETE' });
-                } else {
-                    window.SocialGraphDemoEngine.deleteCredential(btn.dataset.delCred);
-                }
+                if (appState.backendOnline) await apiJson(`/api/credentials/${btn.dataset.delCred}`, { method: 'DELETE' });
+                else window.SocialGraphDemoEngine.deleteCredential(btn.dataset.delCred);
                 await refreshCredentials();
             });
         });
@@ -623,26 +843,58 @@
 
         els.dedupeBody.innerHTML = res.profiles.map(p => `
             <tr>
-                <td>${escapeHtml(p.platform.toUpperCase())}</td>
-                <td><strong>@${escapeHtml(p.handle)}</strong></td>
+                <td class="mono">${escapeHtml(p.platform.toUpperCase())}</td>
+                <td><strong class="mono">@${escapeHtml(p.handle)}</strong></td>
                 <td>${escapeHtml(p.display_name || '—')}</td>
-                <td><strong>${p.score}</strong></td>
-                <td><span class="status-tag status-${p.status}">${p.status === 'review' ? 'Needs Review' : p.status}</span></td>
+                <td class="mono"><strong>${p.score}</strong></td>
+                <td><span class="status-tag status-${p.status}">${p.status === 'review' ? 'Triage' : p.status}</span></td>
                 <td class="muted">${escapeHtml((p.ambiguity_flags || []).join(', ') || (p.matched_whitelist || []).join(', ') || '—')}</td>
             </tr>
         `).join('');
     }
 
+    function bindFileRead(inputEl, targetTextarea) {
+        inputEl.addEventListener('change', (ev) => {
+            const file = ev.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => { targetTextarea.value = String(reader.result || ''); };
+            reader.readAsText(file);
+        });
+    }
+
     function wireEvents() {
-        // Tabs
-        document.querySelectorAll('#mainTabs .tab').forEach(tab => {
-            tab.addEventListener('click', () => {
-                document.querySelectorAll('#mainTabs .tab').forEach(t => t.classList.remove('active'));
+        // Left Rail Nav
+        document.querySelectorAll('#mainTabs .nav-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const tabId = item.dataset.tab;
+                document.querySelectorAll('#mainTabs .nav-item').forEach(n => n.classList.remove('active'));
                 document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-                tab.classList.add('active');
-                $(`tab-${tab.dataset.tab}`)?.classList.add('active');
-                if (tab.dataset.tab === 'graph') setTimeout(drawGraph, 20);
+                item.classList.add('active');
+                $(`tab-${tabId}`)?.classList.add('active');
+                els.activeViewTitle.textContent = TAB_TITLES[tabId] || 'SocialGraph';
+                setMobileNavOpen(false);
+                if (tabId === 'graph') setTimeout(drawGraph, 20);
             });
+        });
+
+        els.mobileNavBtn.addEventListener('click', () => setMobileNavOpen(true));
+        els.navBackdrop.addEventListener('click', () => setMobileNavOpen(false));
+
+        // Slide-over Config Drawer
+        els.openConfigBtn.addEventListener('click', () => setDrawerOpen(true));
+        els.closeConfigBtn.addEventListener('click', () => setDrawerOpen(false));
+        els.drawerDoneBtn.addEventListener('click', () => setDrawerOpen(false));
+        els.drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
+        els.drawerStartBtn.addEventListener('click', () => {
+            setDrawerOpen(false);
+            handleStart();
+        });
+        window.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Escape') {
+                setDrawerOpen(false);
+                setMobileNavOpen(false);
+            }
         });
 
         // Mode toggle
@@ -657,6 +909,7 @@
         els.presetSelect.addEventListener('change', () => applyPresetToForm(els.presetSelect.value));
         els.workersSlider.addEventListener('input', () => {
             els.workersValue.textContent = els.workersSlider.value;
+            updateRailSummary();
             if (!appState.currentRunId) els.workersSummary.textContent = `Configured: ${els.workersSlider.value}`;
         });
 
@@ -696,23 +949,18 @@
             let hit = null;
             for (const n of appState.graphData.nodes) {
                 const pos = appState.graphLayout.get(n.id);
-                if (pos && Math.hypot(mx - pos.x, my - pos.y) <= 11) {
-                    hit = n;
-                    break;
-                }
+                if (pos && Math.hypot(mx - pos.x, my - pos.y) <= 11) { hit = n; break; }
             }
             if (hit) {
                 els.graphTooltip.classList.remove('hidden');
                 els.graphTooltip.style.left = `${Math.min(rect.width - 180, ev.clientX - rect.left + 12)}px`;
                 els.graphTooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 10)}px`;
-                els.graphTooltip.innerHTML = `<strong>@${escapeHtml(hit.handle)}</strong> (${hit.score})`;
+                els.graphTooltip.innerHTML = `<strong class="mono">@${escapeHtml(hit.handle)}</strong> (${hit.score})`;
             } else {
                 els.graphTooltip.classList.add('hidden');
             }
         });
-        els.graphCanvas.addEventListener('mouseleave', () => {
-            els.graphTooltip.classList.add('hidden');
-        });
+        els.graphCanvas.addEventListener('mouseleave', () => els.graphTooltip.classList.add('hidden'));
         window.addEventListener('mouseup', () => { appState.draggingGraph = false; });
         els.graphCanvas.addEventListener('wheel', (ev) => {
             ev.preventDefault();
@@ -728,13 +976,91 @@
                 const pos = appState.graphLayout.get(n.id);
                 if (pos && Math.hypot(mx - pos.x, my - pos.y) <= 12) {
                     els.graphInspector.classList.remove('hidden');
-                    els.graphInspector.innerHTML = `<strong>@${escapeHtml(n.handle)}</strong> (${escapeHtml(n.display_name)}) · Score: <strong>${n.score}</strong> · Status: <span class="status-tag status-${n.status}">${n.status}</span> · <a class="profile-link" href="${escapeHtml(n.profile_url)}" target="_blank" rel="noopener noreferrer">Open Profile</a>`;
+                    els.graphInspector.innerHTML = `<strong class="mono">@${escapeHtml(n.handle)}</strong> (${escapeHtml(n.display_name)}) · Score: <strong class="mono">${n.score}</strong> · <span class="status-tag status-${n.status}">${n.status}</span> · <a class="profile-link" href="${escapeHtml(n.profile_url)}" target="_blank" rel="noopener noreferrer">Open Profile</a>`;
                     return;
                 }
             }
         });
 
+        // Relationship Audit events
+        els.auditModeSeg.querySelectorAll('.seg-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                els.auditModeSeg.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                appState.auditMode = btn.dataset.auditMode;
+                els.auditExportPanel.classList.toggle('hidden', appState.auditMode !== 'export');
+                els.auditLivePanel.classList.toggle('hidden', appState.auditMode !== 'live');
+            });
+        });
+
+        els.auditSubTabs.querySelectorAll('.seg-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                els.auditSubTabs.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                appState.auditCat = btn.dataset.auditCat;
+                renderAuditResults();
+            });
+        });
+
+        bindFileRead(els.auditFollowersFile, els.auditFollowersText);
+        bindFileRead(els.auditFollowingFile, els.auditFollowingText);
+        els.runAuditCompareBtn.addEventListener('click', runCompareAudit);
+        els.runAuditLiveBtn.addEventListener('click', runLiveAudit);
+        els.auditSearchInput.addEventListener('input', renderAuditResults);
+
+        els.loadSampleAuditBtn.addEventListener('click', () => {
+            // Switch back to Export Diff view if currently on Live tab
+            els.auditModeSeg.querySelector('[data-audit-mode="export"]').click();
+            els.auditPlatformSelect.value = 'instagram';
+            els.auditFollowersText.value = JSON.stringify([
+                { string_list_data: [{ value: 'ana.dev', timestamp: 1741200000 }] },
+                { string_list_data: [{ value: 'mihai_iot', timestamp: 1741201000 }] },
+                { string_list_data: [{ value: 'robotics.upb', timestamp: 1741202000 }] },
+                { string_list_data: [{ value: 'fan_only_creator', timestamp: 1741203000 }] },
+                { string_list_data: [{ value: 'student.hacker', timestamp: 1741204000 }] }
+            ], null, 2);
+            els.auditFollowingText.value = JSON.stringify({
+                relationships_following: [
+                    { title: 'ana.dev', string_list_data: [{ href: 'https://www.instagram.com/ana.dev', timestamp: 1741000000 }] },
+                    { title: 'mihai_iot', string_list_data: [{ href: 'https://www.instagram.com/mihai_iot', timestamp: 1741001000 }] },
+                    { string_list_data: [{ value: 'old_acquaintance', timestamp: 1740900000 }] },
+                    { string_list_data: [{ value: 'ghost_profile99', timestamp: 1740800000 }] },
+                    { title: 'nasa_official', string_list_data: [{ href: 'https://www.instagram.com/nasa_official', timestamp: 1740700000 }] }
+                ]
+            }, null, 2);
+            els.auditIgnoreInput.value = 'nasa_official';
+            runCompareAudit();
+        });
+
+        els.saveAuditSnapshotBtn.addEventListener('click', async () => {
+            if (!appState.auditResult) return;
+            const res = appState.auditResult;
+            const label = appState.auditLastPayload?.label || `${res.platform}-audit`;
+            if (appState.backendOnline) {
+                await apiJson('/api/audit/snapshots', {
+                    method: 'POST',
+                    body: JSON.stringify({ platform: res.platform, account_label: label, followers: res.raw_followers, following: res.raw_following })
+                });
+            } else {
+                window.SocialGraphDemoEngine.saveSnapshot(res.platform, label, res.raw_followers, res.raw_following);
+            }
+            await refreshSnapshots();
+        });
+
+        els.auditExportCsvBtn.addEventListener('click', () => {
+            if (!appState.auditResult) return;
+            const rows = appState.auditResult[appState.auditCat] || [];
+            downloadTextFile(`relationship_${appState.auditCat}.csv`, window.SocialGraphDemoEngine.auditToCsv(rows, appState.auditCat), 'text/csv');
+        });
+
+        els.auditExportJsonBtn.addEventListener('click', () => {
+            if (!appState.auditResult) return;
+            const rows = appState.auditResult[appState.auditCat] || [];
+            downloadTextFile(`relationship_${appState.auditCat}.json`, JSON.stringify(rows, null, 2), 'application/json');
+        });
+
         // Deduplicator
+        bindFileRead(els.dedupeFileInput, els.dedupeTextInput);
         els.loadSampleCsvBtn.addEventListener('click', () => {
             els.dedupeTextInput.value = [
                 'platform,handle,display_name,followers,bio,external_url',
@@ -747,21 +1073,14 @@
             ].join('\n');
             runDeduplicate();
         });
-        els.dedupeFileInput.addEventListener('change', (ev) => {
-            const file = ev.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => { els.dedupeTextInput.value = String(reader.result || ''); };
-            reader.readAsText(file);
-        });
         els.runDedupeBtn.addEventListener('click', runDeduplicate);
         els.dedupeExportCsvBtn.addEventListener('click', () => {
             if (!appState.dedupeResult) return;
-            downloadTextFile('deduplicated_profiles.csv', window.SocialGraphDemoEngine.toCsv(appState.dedupeResult.profiles), 'text/csv');
+            downloadTextFile('deduplicated_entities.csv', window.SocialGraphDemoEngine.toCsv(appState.dedupeResult.profiles), 'text/csv');
         });
         els.dedupeExportJsonBtn.addEventListener('click', () => {
             if (!appState.dedupeResult) return;
-            downloadTextFile('deduplicated_profiles.json', JSON.stringify(appState.dedupeResult.profiles, null, 2), 'application/json');
+            downloadTextFile('deduplicated_entities.json', JSON.stringify(appState.dedupeResult.profiles, null, 2), 'application/json');
         });
 
         // Credentials
@@ -798,12 +1117,10 @@
         }
 
         if (appState.backendOnline) {
-            els.runtimeBadge.textContent = 'LOCAL PYTHON BACKEND';
-            els.runtimeBadge.className = 'badge badge-running';
+            els.runtimeBadge.innerHTML = '<span class="status-dot dot-green"></span><span>LOCAL ENGINE</span>';
             appState.meta = await apiJson('/api/meta');
         } else {
-            els.runtimeBadge.textContent = 'BROWSER LIVE DEMO';
-            els.runtimeBadge.className = 'badge badge-info';
+            els.runtimeBadge.innerHTML = '<span class="status-dot dot-blue"></span><span>BROWSER DEMO</span>';
             appState.meta = window.SocialGraphDemoEngine.getMeta();
         }
 
@@ -814,7 +1131,7 @@
         renderPlatformControls();
         applyPresetToForm(appState.meta.presets[0]?.id || 'ai-ml');
         wireEvents();
-        await refreshCredentials();
+        await Promise.all([refreshCredentials(), refreshSnapshots()]);
     }
 
     init();

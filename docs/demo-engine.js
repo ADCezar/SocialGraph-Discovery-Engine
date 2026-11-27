@@ -1,18 +1,19 @@
 /* Browser fallback & static GitHub Pages engine:
-   - Live ATProto Bluesky discovery directly from the browser
+   - Live ATProto Bluesky discovery + followers/following audit directly in browser
+   - Live GitHub public REST followers/following audit
    - Deterministic multi-platform Demo Simulator (X, YouTube, Instagram, Bluesky, GitHub)
-   - Full client-side scoring, ambiguous-name Needs Review queue, CSV/JSON deduplicator */
+   - Full client-side scoring, ambiguous-name Triage Queue, CSV/JSON Deduplicator & Relationship Audit */
 
 (function () {
     const PLATFORMS = [
         {
             id: 'x',
-            name: 'X / Twitter',
+            name: 'X',
             supports_live: true,
             requires_auth_live: true,
             supports_extra_id: false,
             extra_id_label: '',
-            auth_hint: 'Official X API v2 Bearer Token (requires Python/Docker backend for live CORS requests)'
+            auth_hint: 'Official X API v2 Bearer Token (run Python/Docker backend for live API requests)'
         },
         {
             id: 'youtube',
@@ -21,7 +22,7 @@
             requires_auth_live: true,
             supports_extra_id: false,
             extra_id_label: '',
-            auth_hint: 'Official YouTube Data API v3 Key (Demo simulator runs here; full API runs in Python/Docker backend)'
+            auth_hint: 'Official YouTube Data API v3 Key (Demo runs here; full API runs in Python/Docker backend)'
         },
         {
             id: 'instagram',
@@ -30,7 +31,7 @@
             requires_auth_live: true,
             supports_extra_id: true,
             extra_id_label: 'IG Business User ID',
-            auth_hint: 'Official Meta Business Discovery or import official Instagram JSON export via Import & Deduplicate'
+            auth_hint: 'Business Discovery API or upload official followers_1.json / following.json in Relationship Audit'
         },
         {
             id: 'bluesky',
@@ -39,7 +40,7 @@
             requires_auth_live: false,
             supports_extra_id: false,
             extra_id_label: '',
-            auth_hint: 'Public AT Protocol API — works live in both browser demo and backend with zero keys'
+            auth_hint: 'Public AT Protocol API — works live in browser and backend with zero keys'
         },
         {
             id: 'github',
@@ -48,7 +49,7 @@
             requires_auth_live: false,
             supports_extra_id: false,
             extra_id_label: '',
-            auth_hint: 'Official GitHub REST API (run local Python backend for authenticated high rate limits)'
+            auth_hint: 'Official GitHub REST API — 60 req/hr unauthenticated or 5k/hr with PAT in Vault'
         }
     ];
 
@@ -342,52 +343,38 @@
     function profilesToCsv(profiles) {
         const head = 'platform,handle,display_name,score,status,followers,external_url,profile_url,matched_whitelist,ambiguity_flags,bio';
         const lines = profiles.map(p => [
-            p.platform,
-            p.handle,
-            p.display_name,
-            p.score,
-            p.effective_status || p.status,
-            p.followers ?? '',
-            p.external_url || '',
-            p.profile_url || '',
-            (p.matched_whitelist || []).join(', '),
-            (p.ambiguity_flags || []).join('; '),
-            p.bio || ''
+            p.platform, p.handle, p.display_name, p.score, p.effective_status || p.status,
+            p.followers ?? '', p.external_url || '', p.profile_url || '',
+            (p.matched_whitelist || []).join(', '), (p.ambiguity_flags || []).join('; '), p.bio || ''
         ].map(csvCell).join(','));
         return `${head}\n${lines.join('\n')}\n`;
     }
 
-    // Minimal RFC-4180 CSV parser supporting quoted commas & multiline fields
+    function auditToCsv(rows, category) {
+        const head = 'category,platform,handle,profile_url,timestamp';
+        const lines = rows.map(r => [
+            category, r.platform || '', r.handle || '', r.profile_url || '', r.timestamp ?? ''
+        ].map(csvCell).join(','));
+        return `${head}\n${lines.join('\n')}\n`;
+    }
+
     function parseCsv(text) {
         const rows = [];
-        let row = [];
-        let val = '';
-        let inQuotes = false;
+        let row = [], val = '', inQuotes = false;
         for (let i = 0; i < text.length; i++) {
             const ch = text[i];
             if (inQuotes) {
-                if (ch === '"' && text[i + 1] === '"') {
-                    val += '"';
-                    i++;
-                } else if (ch === '"') {
-                    inQuotes = false;
-                } else {
-                    val += ch;
-                }
-            } else if (ch === '"') {
-                inQuotes = true;
-            } else if (ch === ',') {
-                row.push(val);
-                val = '';
-            } else if (ch === '\n' || ch === '\r') {
+                if (ch === '"' && text[i + 1] === '"') { val += '"'; i++; }
+                else if (ch === '"') inQuotes = false;
+                else val += ch;
+            } else if (ch === '"') inQuotes = true;
+            else if (ch === ',') { row.push(val); val = ''; }
+            else if (ch === '\n' || ch === '\r') {
                 if (ch === '\r' && text[i + 1] === '\n') i++;
                 row.push(val);
                 if (row.some(c => c.trim() !== '')) rows.push(row);
-                row = [];
-                val = '';
-            } else {
-                val += ch;
-            }
+                row = []; val = '';
+            } else val += ch;
         }
         if (val !== '' || row.length) {
             row.push(val);
@@ -409,7 +396,7 @@
         if (isJson) {
             const parsed = JSON.parse(trimmed);
             if (parsed.relationships_following) {
-                rawRows = parsed.relationships_following.flatMap(e => (e.string_list_data || []).map(x => ({ platform: 'instagram', handle: x.value || x.href, profile_url: x.href || '' })));
+                rawRows = parsed.relationships_following.flatMap(e => (e.string_list_data || []).map(x => ({ platform: 'instagram', handle: x.value || e.title || x.href, profile_url: x.href || '' })));
             } else {
                 const arr = Array.isArray(parsed) ? parsed : (parsed.profiles || parsed.items || []);
                 rawRows = arr.map(r => (typeof r === 'string' ? { platform: defaultPlat, handle: r } : r));
@@ -432,9 +419,7 @@
             const norm = normalizeHandle(r.handle || r.profile_url);
             if (!norm) continue;
             const k = `${plat}::${norm}`;
-            if (!unique.has(k)) {
-                unique.set(k, { ...r, platform: plat, handle: norm });
-            }
+            if (!unique.has(k)) unique.set(k, { ...r, platform: plat, handle: norm });
         }
 
         const scored = [...unique.values()].map(u => scoreProfile(u, cfg)).sort((a, b) => b.score - a.score);
@@ -449,16 +434,130 @@
         };
     }
 
-    // Stateful Demo Run Store (mirrors REST backend semantics in browser)
-    const state = {
-        runs: new Map(),
-        credentials: [],
-        nextPid: 1
-    };
-
-    function sleep(ms) {
-        return new Promise(res => setTimeout(res, ms));
+    // Relationship Audit Helpers (Client-side parity)
+    function parseIgEntries(entries, plat) {
+        const out = [];
+        for (const entry of entries || []) {
+            if (!entry || typeof entry !== 'object') continue;
+            const title = String(entry.title || '').trim();
+            const slist = entry.string_list_data;
+            if (Array.isArray(slist) && slist.length) {
+                for (const item of slist) {
+                    const raw = String(item.value || title || item.href || '').trim();
+                    const norm = normalizeHandle(raw || item.href || '');
+                    if (norm) out.push({ platform: plat, handle: raw.replace(/^@+/, '') || norm, normalized_handle: norm, profile_url: profileUrl(norm, plat), timestamp: item.timestamp ?? null });
+                }
+            } else if (title) {
+                const norm = normalizeHandle(title);
+                if (norm) out.push({ platform: plat, handle: title, normalized_handle: norm, profile_url: profileUrl(norm, plat), timestamp: null });
+            }
+        }
+        return out;
     }
+
+    function dedupeSimple(rows, plat) {
+        const map = new Map();
+        for (const r of rows || []) {
+            const norm = normalizeHandle(r.normalized_handle || r.handle || '');
+            if (!norm || map.has(norm)) continue;
+            map.set(norm, {
+                platform: (r.platform || plat).toLowerCase(),
+                handle: String(r.handle || norm).replace(/^@+/, '') || norm,
+                normalized_handle: norm,
+                profile_url: r.profile_url || profileUrl(norm, plat),
+                timestamp: r.timestamp ?? null
+            });
+        }
+        return [...map.values()];
+    }
+
+    function parseHandleList(content, defaultPlat = 'instagram') {
+        const text = String(content || '').trim();
+        if (!text) return [];
+        const plat = defaultPlat.toLowerCase();
+        if (text.startsWith('{') || text.startsWith('[')) {
+            const parsed = JSON.parse(text);
+            if (parsed.relationships_following) return dedupeSimple(parseIgEntries(parsed.relationships_following, plat), plat);
+            if (parsed.relationships_followers) return dedupeSimple(parseIgEntries(parsed.relationships_followers, plat), plat);
+            const arr = Array.isArray(parsed) ? parsed : (parsed.followers || parsed.following || parsed.profiles || parsed.items || []);
+            if (arr.length && typeof arr[0] === 'object' && ('string_list_data' in arr[0] || 'title' in arr[0])) {
+                return dedupeSimple(parseIgEntries(arr, plat), plat);
+            }
+            return dedupeSimple(arr.map(x => typeof x === 'string' ? { handle: x } : { handle: x.handle || x.username || x.value || x.profile_url || '' }), plat);
+        }
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const hdr = new Set(lines[0].split(',').map(s => s.trim().toLowerCase()));
+        if (lines.length > 1 && [...hdr].some(h => ['handle', 'username', 'user', 'account', 'profile_url', 'url', 'value'].includes(h))) {
+            return dedupeSimple(parseCsv(text).map(r => ({
+                handle: r.handle || r.username || r.user || r.account || r.profile_url || r.url || r.value || ''
+            })), plat);
+        }
+        return dedupeSimple(lines.map(l => ({ handle: l.split(',')[0].trim().replace(/^"|"$/g, '') })), plat);
+    }
+
+    function compareRelationships(followersRows, followingRows, ignoreList = [], prevFollowersRows = null, platform = 'instagram') {
+        const followers = dedupeSimple(followersRows, platform);
+        const following = dedupeSimple(followingRows, platform);
+        const ignoredSet = new Set((ignoreList || []).map(h => normalizeHandle(h)).filter(Boolean));
+        const followersMap = new Map(followers.map(r => [r.normalized_handle, r]));
+        const followingMap = new Map(following.map(r => [r.normalized_handle, r]));
+
+        const mutualKeys = [...followingMap.keys()].filter(k => followersMap.has(k)).sort();
+        const fansKeys = [...followersMap.keys()].filter(k => !followingMap.has(k)).sort();
+        const notBackAll = [...followingMap.keys()].filter(k => !followersMap.has(k)).sort();
+        const notBackKeys = notBackAll.filter(k => !ignoredSet.has(k));
+        const ignoredKeys = notBackAll.filter(k => ignoredSet.has(k));
+
+        let recentUnfollowers = [];
+        let newFollowers = [];
+        if (prevFollowersRows) {
+            const prevClean = dedupeSimple(prevFollowersRows, platform);
+            const prevMap = new Map(prevClean.map(r => [r.normalized_handle, r]));
+            recentUnfollowers = [...prevMap.keys()].filter(k => !followersMap.has(k)).sort().map(k => prevMap.get(k));
+            newFollowers = [...followersMap.keys()].filter(k => !prevMap.has(k)).sort().map(k => followersMap.get(k));
+        }
+
+        const ratio = following.length ? Math.round((mutualKeys.length / following.length) * 1000) / 10 : 0.0;
+        return {
+            platform,
+            generated_at: Date.now() / 1000,
+            stats: {
+                followers_count: followers.length,
+                following_count: following.length,
+                mutuals_count: mutualKeys.length,
+                not_following_back_count: notBackKeys.length,
+                fans_only_count: fansKeys.length,
+                ignored_count: ignoredKeys.length,
+                follow_back_ratio: ratio,
+                recent_unfollowers_count: recentUnfollowers.length,
+                new_followers_count: newFollowers.length
+            },
+            not_following_back: notBackKeys.map(k => followingMap.get(k)),
+            fans_only: fansKeys.map(k => followersMap.get(k)),
+            mutuals: mutualKeys.map(k => followingMap.get(k)),
+            ignored_matches: ignoredKeys.map(k => followingMap.get(k)),
+            recent_unfollowers: recentUnfollowers,
+            new_followers: newFollowers,
+            raw_followers: followers,
+            raw_following: following
+        };
+    }
+
+    const SNAP_KEY = 'sg_audit_snapshots_v1';
+    let memSnapshots = [];
+    function readSnapshots() {
+        try {
+            const raw = localStorage.getItem(SNAP_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch { return memSnapshots; }
+    }
+    function writeSnapshots(list) {
+        memSnapshots = list;
+        try { localStorage.setItem(SNAP_KEY, JSON.stringify(list)); } catch { /* ignore */ }
+    }
+
+    const state = { runs: new Map(), credentials: [], nextPid: 1 };
+    function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
 
     async function fetchBlueskyProfile(handle) {
         const resp = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(handle)}`);
@@ -466,15 +565,7 @@
         const d = await resp.json();
         const bio = d.description || '';
         const m = bio.match(/https?:\/\/[^\s"'<>)]+/);
-        return {
-            platform: 'bluesky',
-            handle: d.handle,
-            display_name: d.displayName || d.handle,
-            bio,
-            followers: d.followersCount,
-            external_url: m ? m[0] : '',
-            profile_url: `https://bsky.app/profile/${d.handle}`
-        };
+        return { platform: 'bluesky', handle: d.handle, display_name: d.displayName || d.handle, bio, followers: d.followersCount, external_url: m ? m[0] : '', profile_url: `https://bsky.app/profile/${d.handle}` };
     }
 
     async function fetchBlueskyFollowing(handle, limit) {
@@ -482,6 +573,20 @@
         if (!resp.ok) return [];
         const d = await resp.json();
         return (d.follows || []).map(f => f.handle).filter(Boolean);
+    }
+
+    async function fetchBlueskyFollowers(handle, limit) {
+        const resp = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.graph.getFollowers?actor=${encodeURIComponent(handle)}&limit=${limit}`);
+        if (!resp.ok) return [];
+        const d = await resp.json();
+        return (d.followers || []).map(f => f.handle).filter(Boolean);
+    }
+
+    async function fetchGitHubList(handle, edgeType, limit) {
+        const resp = await fetch(`https://api.github.com/users/${encodeURIComponent(handle)}/${edgeType}?per_page=${limit}`);
+        if (!resp.ok) throw new Error(`GitHub HTTP ${resp.status}`);
+        const d = await resp.json();
+        return Array.isArray(d) ? d.map(u => u.login).filter(Boolean) : [];
     }
 
     function addLog(rec, level, wid, msg) {
@@ -517,41 +622,26 @@
 
         rec.run.status = 'running';
         addLog(rec, 'INFO', 'browser-orch', `Started ${cfg.platform.toUpperCase()} (${cfg.mode.toUpperCase()}) with ${cfg.workers} async worker(s).`);
-
         rec.workers = Array.from({ length: cfg.workers }, (_, i) => ({
-            worker_id: `worker-${i + 1}`,
-            state: 'idle',
-            current_handle: '',
-            processed_count: 0,
-            slot_label: liveBsky ? 'public-atproto' : 'browser-sim'
+            worker_id: `worker-${i + 1}`, state: 'idle', current_handle: '', processed_count: 0, slot_label: liveBsky ? 'public-atproto' : 'browser-sim'
         }));
-
         let activeWorkers = cfg.workers;
 
         rec.workers.forEach(async (w) => {
             while (!rec.stopped) {
-                while (rec.paused && !rec.stopped) {
-                    w.state = 'paused';
-                    w.current_handle = '';
-                    await sleep(100);
-                }
+                while (rec.paused && !rec.stopped) { w.state = 'paused'; w.current_handle = ''; await sleep(100); }
                 if (rec.stopped || rec.run.unique_profiles >= cfg.max_profiles) break;
-
                 const item = rec.frontier.shift();
                 if (!item) {
-                    const anyFetching = rec.workers.some(other => other !== w && other.state === 'fetching');
-                    if (!anyFetching) break;
+                    if (!rec.workers.some(other => other !== w && other.state === 'fetching')) break;
                     w.state = 'waiting';
                     await sleep(120);
                     continue;
                 }
-
                 w.state = 'fetching';
                 w.current_handle = item.norm;
                 try {
-                    const raw = liveBsky
-                        ? await fetchBlueskyProfile(item.handle)
-                        : (demoGraph[item.norm] || null);
+                    const raw = liveBsky ? await fetchBlueskyProfile(item.handle) : (demoGraph[item.norm] || null);
                     rec.run.total_processed += 1;
                     if (raw) {
                         const scored = scoreProfile({ ...raw, depth: item.depth, discovered_from: item.from }, cfg);
@@ -561,19 +651,13 @@
                             recomputeCounts(rec);
                             w.processed_count += 1;
                             addLog(rec, 'INFO', w.worker_id, `Saved @${scored.normalized_handle} [score=${scored.score}, status=${scored.status}]`);
-
                             if (item.depth < cfg.max_depth) {
-                                const neighbors = liveBsky
-                                    ? await fetchBlueskyFollowing(item.handle, cfg.max_following_per_node)
-                                    : (demoGraph[item.norm]?.following || []).slice(0, cfg.max_following_per_node);
+                                const neighbors = liveBsky ? await fetchBlueskyFollowing(item.handle, cfg.max_following_per_node) : (demoGraph[item.norm]?.following || []).slice(0, cfg.max_following_per_node);
                                 for (const nb of neighbors) {
                                     const nbNorm = normalizeHandle(nb);
                                     if (!nbNorm || nbNorm === item.norm) continue;
                                     const ek = `${item.norm}->${nbNorm}`;
-                                    if (!rec.edgeKeys.has(ek)) {
-                                        rec.edgeKeys.add(ek);
-                                        rec.edges.push({ source: item.norm, target: nbNorm });
-                                    }
+                                    if (!rec.edgeKeys.has(ek)) { rec.edgeKeys.add(ek); rec.edges.push({ source: item.norm, target: nbNorm }); }
                                     if (!rec.seenFrontier.has(nbNorm)) {
                                         rec.seenFrontier.add(nbNorm);
                                         rec.frontier.push({ handle: nb, norm: nbNorm, depth: item.depth + 1, from: item.norm });
@@ -589,51 +673,26 @@
                 } catch (err) {
                     addLog(rec, 'WARN', w.worker_id, `Failed @${item.norm}: ${err.message}`);
                 }
-
                 w.state = 'sleeping';
-                const delayMs = 1000 * (cfg.interval_min + Math.random() * Math.max(0, cfg.interval_max - cfg.interval_min));
-                await sleep(Math.max(40, delayMs));
+                await sleep(Math.max(40, 1000 * (cfg.interval_min + Math.random() * Math.max(0, cfg.interval_max - cfg.interval_min))));
             }
             w.state = 'stopped';
             w.current_handle = '';
             activeWorkers -= 1;
             if (activeWorkers === 0 && !rec.stopped && rec.run.status !== 'stopped') {
                 rec.run.status = 'completed';
-                addLog(rec, 'INFO', 'browser-orch', `Completed run: ${rec.run.unique_profiles} unique profiles.`);
+                addLog(rec, 'INFO', 'browser-orch', `Completed run: ${rec.run.unique_profiles} unique entities.`);
             }
         });
     }
 
     window.SocialGraphDemoEngine = {
-        getMeta() {
-            return { platforms: PLATFORMS, presets: PRESETS };
-        },
+        getMeta() { return { platforms: PLATFORMS, presets: PRESETS }; },
         createRun(config, autoStart = true) {
             const id = `demo-${Math.random().toString(16).slice(2, 10)}`;
             const rec = {
-                run: {
-                    id,
-                    platform: config.platform,
-                    mode: config.mode,
-                    preset_id: config.preset_id,
-                    status: 'idle',
-                    config,
-                    total_processed: 0,
-                    unique_profiles: 0,
-                    duplicates_skipped: 0,
-                    approved_count: 0,
-                    review_count: 0,
-                    rejected_count: 0
-                },
-                profiles: new Map(),
-                edges: [],
-                edgeKeys: new Set(),
-                frontier: [],
-                seenFrontier: new Set(),
-                logs: [],
-                workers: [],
-                paused: false,
-                stopped: false
+                run: { id, platform: config.platform, mode: config.mode, preset_id: config.preset_id, status: 'idle', config, total_processed: 0, unique_profiles: 0, duplicates_skipped: 0, approved_count: 0, review_count: 0, rejected_count: 0 },
+                profiles: new Map(), edges: [], edgeKeys: new Set(), frontier: [], seenFrontier: new Set(), logs: [], workers: [], paused: false, stopped: false
             };
             state.runs.set(id, rec);
             if (autoStart) launchBrowserWorkers(rec);
@@ -642,20 +701,9 @@
         action(runId, act) {
             const rec = state.runs.get(runId);
             if (!rec) return null;
-            if (act === 'pause') {
-                rec.paused = true;
-                rec.run.status = 'paused';
-                addLog(rec, 'INFO', 'browser-orch', 'Paused by user.');
-            } else if (act === 'resume') {
-                rec.paused = false;
-                rec.run.status = 'running';
-                addLog(rec, 'INFO', 'browser-orch', 'Resumed by user.');
-            } else if (act === 'stop') {
-                rec.stopped = true;
-                rec.paused = false;
-                rec.run.status = 'stopped';
-                addLog(rec, 'WARN', 'browser-orch', 'Stopped by user.');
-            }
+            if (act === 'pause') { rec.paused = true; rec.run.status = 'paused'; addLog(rec, 'INFO', 'browser-orch', 'Paused by user.'); }
+            else if (act === 'resume') { rec.paused = false; rec.run.status = 'running'; addLog(rec, 'INFO', 'browser-orch', 'Resumed by user.'); }
+            else if (act === 'stop') { rec.stopped = true; rec.paused = false; rec.run.status = 'stopped'; addLog(rec, 'WARN', 'browser-orch', 'Stopped by user.'); }
             return { run: rec.run, workers: rec.workers };
         },
         getRun(runId) {
@@ -669,11 +717,7 @@
             if (statusFilter) list = list.filter(p => p.effective_status === statusFilter);
             if (search.trim()) {
                 const q = search.trim().toLowerCase();
-                list = list.filter(p =>
-                    p.handle.toLowerCase().includes(q) ||
-                    p.display_name.toLowerCase().includes(q) ||
-                    p.bio.toLowerCase().includes(q)
-                );
+                list = list.filter(p => p.handle.toLowerCase().includes(q) || p.display_name.toLowerCase().includes(q) || p.bio.toLowerCase().includes(q));
             }
             if (sort === 'followers_desc') list.sort((a, b) => (b.followers || 0) - (a.followers || 0));
             else if (sort === 'depth_asc') list.sort((a, b) => a.depth - b.depth || b.score - a.score);
@@ -700,46 +744,73 @@
             const rec = state.runs.get(runId);
             if (!rec) return { nodes: [], edges: [] };
             return {
-                nodes: [...rec.profiles.values()].map(p => ({
-                    id: p.normalized_handle,
-                    handle: p.handle,
-                    display_name: p.display_name || p.handle,
-                    status: p.effective_status,
-                    score: p.score,
-                    followers: p.followers,
-                    depth: p.depth,
-                    platform: p.platform,
-                    profile_url: p.profile_url
-                })),
+                nodes: [...rec.profiles.values()].map(p => ({ id: p.normalized_handle, handle: p.handle, display_name: p.display_name || p.handle, status: p.effective_status, score: p.score, followers: p.followers, depth: p.depth, platform: p.platform, profile_url: p.profile_url })),
                 edges: rec.edges
             };
         },
-        getLogs(runId) {
-            const rec = state.runs.get(runId);
-            return rec ? rec.logs : [];
-        },
-        listCredentials(plat = '') {
-            return plat ? state.credentials.filter(c => c.platform === plat) : state.credentials;
-        },
+        getLogs(runId) { return state.runs.get(runId)?.logs || []; },
+        listCredentials(plat = '') { return plat ? state.credentials.filter(c => c.platform === plat) : state.credentials; },
         addCredential(platform, label, token, extraId) {
             const tail = token.length >= 4 ? token.slice(-4) : '****';
-            const slot = {
-                id: Math.random().toString(16).slice(2, 10),
-                platform,
-                label,
-                token_masked: `****${tail}`,
-                extra_id: extraId || '',
-                usage_count: 0,
-                cooldown_until: 0,
-                last_error: ''
-            };
+            const slot = { id: Math.random().toString(16).slice(2, 10), platform, label, token_masked: `••••${tail}`, extra_id: extraId || '', usage_count: 0, cooldown_until: 0, last_error: '' };
             state.credentials.push(slot);
             return slot;
         },
-        deleteCredential(id) {
-            state.credentials = state.credentials.filter(c => c.id !== id);
-        },
+        deleteCredential(id) { state.credentials = state.credentials.filter(c => c.id !== id); },
         deduplicate: clientDeduplicate,
-        toCsv: profilesToCsv
+        toCsv: profilesToCsv,
+        parseHandleList,
+        compareAudit(followersContent, followingContent, ignoreList, snapId, platform) {
+            const fRows = parseHandleList(followersContent, platform);
+            const gRows = parseHandleList(followingContent, platform);
+            const snap = snapId ? readSnapshots().find(s => s.id === snapId) : null;
+            return compareRelationships(fRows, gRows, ignoreList, snap ? snap.followers : null, platform);
+        },
+        async runLiveAudit(platform, mode, handle, ignoreList, snapId) {
+            const norm = normalizeHandle(handle);
+            let followers = [], following = [];
+            if (mode === 'live' && platform === 'bluesky') {
+                [followers, following] = await Promise.all([fetchBlueskyFollowers(handle, 80), fetchBlueskyFollowing(handle, 80)]);
+            } else if (mode === 'live' && platform === 'github') {
+                [followers, following] = await Promise.all([fetchGitHubList(norm, 'followers', 80), fetchGitHubList(norm, 'following', 80)]);
+            } else {
+                const graph = buildGraphForPlatform(platform);
+                const node = graph[norm];
+                if (!node) throw new Error(`Demo handle '@${norm}' not found on ${platform}. Try one of the preset seeds (e.g. karpathy_lab).`);
+                following = node.following || [];
+                const folSet = new Set();
+                const followingSet = new Set(following.map(h => normalizeHandle(h)));
+                for (const cand of Object.values(graph)) {
+                    const cn = normalizeHandle(cand.handle);
+                    if (cn !== norm && (cand.following || []).some(x => normalizeHandle(x) === norm)) {
+                        followers.push(cand.handle);
+                        folSet.add(cn);
+                    }
+                }
+                let extra = 0;
+                for (const cand of Object.values(graph)) {
+                    const cn = normalizeHandle(cand.handle);
+                    if (cn !== norm && !folSet.has(cn) && !followingSet.has(cn)) {
+                        followers.push(cand.handle);
+                        folSet.add(cn);
+                        if (++extra >= 3) break;
+                    }
+                }
+            }
+            const fRows = followers.map(h => ({ platform, handle: h, normalized_handle: normalizeHandle(h), profile_url: profileUrl(normalizeHandle(h), platform) }));
+            const gRows = following.map(h => ({ platform, handle: h, normalized_handle: normalizeHandle(h), profile_url: profileUrl(normalizeHandle(h), platform) }));
+            const snap = snapId ? readSnapshots().find(s => s.id === snapId) : null;
+            return compareRelationships(fRows, gRows, ignoreList, snap ? snap.followers : null, platform);
+        },
+        listSnapshots() { return readSnapshots(); },
+        saveSnapshot(platform, label, followers, following) {
+            const list = readSnapshots();
+            const snap = { id: Math.random().toString(16).slice(2, 10), platform, account_label: label, followers_count: followers.length, following_count: following.length, followers, following, created_at: Date.now() / 1000 };
+            list.unshift(snap);
+            writeSnapshots(list.slice(0, 15));
+            return snap;
+        },
+        deleteSnapshot(id) { writeSnapshots(readSnapshots().filter(s => s.id !== id)); },
+        auditToCsv
     };
 })();

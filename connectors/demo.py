@@ -68,3 +68,42 @@ class DemoConnector(BaseConnector):
         if not node:
             return []
         return list(node.get("following", []))[:limit]
+
+    def fetch_followers(
+        self, handle: str, limit: int = 100, slot: Optional[CredentialSlot] = None
+    ) -> List[str]:
+        """Compute incoming graph edges plus deterministic fan-only accounts for asymmetric audit demos."""
+        norm = normalize_handle(handle, self.platform_id)
+        node = self._graph.get(norm)
+        if not node:
+            return []
+
+        followers: List[str] = []
+        seen = set()
+        following_norms = {normalize_handle(n, self.platform_id) for n in node.get("following", [])}
+
+        for key, candidate in self._graph.items():
+            # Skip aliases pointing to duplicate handles
+            cand_norm = normalize_handle(candidate["handle"], self.platform_id)
+            if key != cand_norm or cand_norm == norm or cand_norm in seen:
+                continue
+            cand_following = {
+                normalize_handle(n, self.platform_id) for n in candidate.get("following", [])
+            }
+            if norm in cand_following:
+                followers.append(candidate["handle"])
+                seen.add(cand_norm)
+
+        # Ensure realistic fan-only nodes (following target without target following back)
+        extra_added = 0
+        for key, candidate in self._graph.items():
+            cand_norm = normalize_handle(candidate["handle"], self.platform_id)
+            if key != cand_norm or cand_norm == norm or cand_norm in seen or cand_norm in following_norms:
+                continue
+            followers.append(candidate["handle"])
+            seen.add(cand_norm)
+            extra_added += 1
+            if extra_added >= 3:
+                break
+
+        return followers[:limit]

@@ -72,3 +72,19 @@ class BlueskyConnector(BaseConnector):
             for follow in data.get("follows", [])
             if follow.get("handle")
         ][:limit]
+
+    def fetch_followers(
+        self, handle: str, limit: int = 100, slot: Optional[CredentialSlot] = None
+    ) -> List[str]:
+        actor = normalize_handle(handle, "bluesky")
+        if not actor:
+            return []
+        data, _ = self._get_json(
+            f"{self.BASE_URL}/app.bsky.graph.getFollowers",
+            params={"actor": actor, "limit": max(1, min(100, limit))},
+        )
+        return [
+            str(follower.get("handle"))
+            for follower in data.get("followers", [])
+            if follower.get("handle")
+        ][:limit]

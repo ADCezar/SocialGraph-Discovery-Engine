@@ -88,3 +88,19 @@ class GitHubConnector(BaseConnector):
         if not isinstance(data, list):
             return []
         return [str(u.get("login")) for u in data if isinstance(u, dict) and u.get("login")][:limit]
+
+    def fetch_followers(
+        self, handle: str, limit: int = 100, slot: Optional[CredentialSlot] = None
+    ) -> List[str]:
+        login = normalize_handle(handle, "github")
+        if not login:
+            return []
+        data, headers = self._get_json(
+            f"{self.BASE_URL}/users/{login}/followers",
+            params={"per_page": max(1, min(100, limit))},
+            headers=self._headers(slot),
+        )
+        self._check_rate_headers(headers)
+        if not isinstance(data, list):
+            return []
+        return [str(u.get("login")) for u in data if isinstance(u, dict) and u.get("login")][:limit]
