@@ -1,0 +1,33 @@
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local runtime state, SQLite databases & logs (never publish)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+*.csv
+pause.txt
+scraper_state.json
+
+# Secrets & local credential pools
+.env
+.env.local
+credentials.local.json
+cookies*.json
+
+# Testing / IDE
+.pytest_cache/
+.coverage
+htmlcov/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,150 @@
+"""HTTP REST API integration tests against live ThreadingHTTPServer on ephemeral port."""
+
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from engine.presets import get_preset
+from server.http_app import create_http_server
+
+
+class TestHttpApi(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.db_path = os.path.join(self.tmpdir.name, "api.db")
+        self.cred_path = os.path.join(self.tmpdir.name, "api_creds.json")
+        self.httpd, self.ctx = create_http_server(
+            host="127.0.0.1",
+            port=0,
+            db_path=self.db_path,
+            credentials_path=self.cred_path,
+        )
+        self.port = self.httpd.server_address[1]
+        self.base = f"http://127.0.0.1:{self.port}"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.ctx.orchestrator.stop_all()
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.ctx.db.close()
+        self.tmpdir.cleanup()
+
+    def _req(self, path: str, method: str = "GET", body: dict = None):
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"} if data is not None else {}
+        req = Request(f"{self.base}{path}", data=data, headers=headers, method=method)
+        with urlopen(req, timeout=5) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, resp.headers.get("Content-Type", ""), raw
+
+    def test_health_meta_credentials_and_path_traversal(self) -> None:
+        status, _, raw = self._req("/api/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["status"], "ok")
+
+        status, _, raw = self._req("/api/meta")
+        meta = json.loads(raw)
+        self.assertEqual(len(meta["platforms"]), 5)
+        self.assertGreaterEqual(len(meta["presets"]), 6)
+
+        # Credentials masking check
+        status, _, raw = self._req(
+            "/api/credentials",
+            method="POST",
+            body={"platform": "youtube", "label": "YT-Test", "token": "AIzaSecret9988"},
+        )
+        self.assertEqual(status, 201)
+        created = json.loads(raw)["credential"]
+        self.assertEqual(created["token_masked"], "****9988")
+        self.assertNotIn("AIzaSecret", raw)
+
+        status, _, _ = self._req(f"/api/credentials/{created['id']}", method="DELETE")
+        self.assertEqual(status, 200)
+
+        # Path traversal guard check
+        with self.assertRaises(HTTPError) as ctx_err:
+            urlopen(f"{self.base}/../../app.py", timeout=3)
+        self.assertIn(ctx_err.exception.code, (403, 404))
+        ctx_err.exception.close()
+
+    def test_full_run_review_graph_export_and_dedupe_endpoints(self) -> None:
+        preset = get_preset("ai-ml")
+        status, _, raw = self._req(
+            "/api/runs",
+            method="POST",
+            body={
+                "auto_start": True,
+                "config": {
+                    "platform": "youtube",
+                    "mode": "demo",
+                    "preset_id": "ai-ml",
+                    "seed_handles": ["KarpathyLab", "MlSystemsRo"],
+                    "whitelist_keywords": preset["whitelist_keywords"],
+                    "blacklist_keywords": preset["blacklist_keywords"],
+                    "target_domains": preset["target_domains"],
+                    "workers": 3,
+                    "interval_min": 0.05,
+                    "interval_max": 0.08,
+                    "max_depth": 2,
+                    "max_profiles": 18,
+                },
+            },
+        )
+        self.assertEqual(status, 201)
+        run_id = json.loads(raw)["run"]["id"]
+
+        deadline = time.time() + 10.0
+        while time.time() < deadline:
+            _, _, r_raw = self._req(f"/api/runs/{run_id}")
+            if json.loads(r_raw)["run"]["status"] == "completed":
+                break
+            time.sleep(0.1)
+
+        _, _, prof_raw = self._req(f"/api/runs/{run_id}/profiles")
+        profiles = json.loads(prof_raw)["profiles"]
+        self.assertGreater(len(profiles), 4)
+
+        review_items = [p for p in profiles if p["effective_status"] == "review"]
+        if review_items:
+            pid = review_items[0]["id"]
+            st, _, rev_raw = self._req(
+                f"/api/runs/{run_id}/profiles/{pid}/review",
+                method="POST",
+                body={"decision": "approved", "add_whitelist": "robotics_test"},
+            )
+            self.assertEqual(st, 200)
+            self.assertEqual(json.loads(rev_raw)["profile"]["effective_status"], "approved")
+
+        _, _, graph_raw = self._req(f"/api/runs/{run_id}/graph")
+        graph = json.loads(graph_raw)
+        self.assertGreater(len(graph["nodes"]), 4)
+
+        _, ctype, csv_raw = self._req(f"/api/runs/{run_id}/export?format=csv")
+        self.assertIn("text/csv", ctype)
+        self.assertIn("platform,handle,display_name", csv_raw)
+
+        # Dedupe API check
+        st, _, ded_raw = self._req(
+            "/api/import-dedupe",
+            method="POST",
+            body={
+                "platform": "instagram",
+                "format": "csv",
+                "content": "handle,followers,bio\n@a_user,500,open source python\nhttps://instagram.com/A_USER/,500,dup",
+            },
+        )
+        self.assertEqual(st, 200)
+        ded = json.loads(ded_raw)
+        self.assertEqual(ded["duplicates_removed"], 1)
+        self.assertEqual(ded["unique_count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

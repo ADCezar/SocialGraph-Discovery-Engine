@@ -1,0 +1,20 @@
+services:
+  socialgraph-engine:
+    build: .
+    container_name: socialgraph-discovery-engine
+    ports:
+      - "8080:8080"
+    environment:
+      - SG_HOST=0.0.0.0
+      - SG_PORT=8080
+      - SG_DB_PATH=/app/data/discovery.db
+      - SG_CREDENTIALS_PATH=/app/data/credentials.local.json
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
