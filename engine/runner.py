@@ -201,6 +201,8 @@ class RunController:
                     self.db.add_log(self.run_id, "WARN", wid, f"@{norm} returned no public data; skipped.")
                     continue
 
+                raw_prof["depth"] = depth
+                raw_prof["discovered_from"] = item.get("discovered_from", "")
                 scored = score_profile(raw_prof, self.config)
                 scored["depth"] = depth
                 scored["discovered_from"] = item.get("discovered_from", "")

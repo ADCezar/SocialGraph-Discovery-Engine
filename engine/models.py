@@ -26,8 +26,6 @@ DEFAULT_DISAMBIGUATION_SUFFIXES = [
     "ina",
     "andra",
     "tina",
-    "dev",
-    "lab",
     "tv",
     "bot",
     "official",
@@ -61,11 +59,12 @@ class DiscoveryConfig:
     disambiguation_suffixes: List[str] = field(
         default_factory=lambda: list(DEFAULT_DISAMBIGUATION_SUFFIXES)
     )
-    min_followers: int = 25
+    min_followers: int = 10
     max_followers: int = 5000000
-    approve_threshold: int = 50
-    review_threshold: int = 25
+    approve_threshold: int = 45
+    review_threshold: int = 20
     hard_reject_blacklist: bool = True
+    enable_ambiguity_triage: bool = True
     workers: int = 3
     interval_min: float = 0.25
     interval_max: float = 0.65
@@ -106,6 +105,7 @@ class DiscoveryConfig:
             approve_threshold=app_t,
             review_threshold=rev_t,
             hard_reject_blacklist=bool(self.hard_reject_blacklist),
+            enable_ambiguity_triage=bool(self.enable_ambiguity_triage),
             workers=workers,
             interval_min=i_min,
             interval_max=i_max,
@@ -136,11 +136,12 @@ class DiscoveryConfig:
             disambiguation_suffixes=_clean_str_list(
                 data.get("disambiguation_suffixes", DEFAULT_DISAMBIGUATION_SUFFIXES)
             ),
-            min_followers=int(data.get("min_followers", 25)),
+            min_followers=int(data.get("min_followers", 10)),
             max_followers=int(data.get("max_followers", 5000000)),
-            approve_threshold=int(data.get("approve_threshold", 50)),
-            review_threshold=int(data.get("review_threshold", 25)),
+            approve_threshold=int(data.get("approve_threshold", 45)),
+            review_threshold=int(data.get("review_threshold", 20)),
             hard_reject_blacklist=bool(data.get("hard_reject_blacklist", True)),
+            enable_ambiguity_triage=bool(data.get("enable_ambiguity_triage", True)),
             workers=int(data.get("workers", 3)),
             interval_min=float(data.get("interval_min", 0.25)),
             interval_max=float(data.get("interval_max", 0.65)),

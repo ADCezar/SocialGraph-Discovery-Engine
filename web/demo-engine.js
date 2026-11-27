@@ -54,15 +54,15 @@
     ];
 
     const DEFAULT_AMBIGUOUS = ['alex', 'sam', 'jordan', 'taylor', 'chris', 'andrea', 'studio', 'bot', 'fanpage', 'news', 'community'];
-    const DEFAULT_SUFFIXES = ['a', 'ia', 'ina', 'andra', 'tina', 'dev', 'lab', 'tv', 'bot', 'official'];
+    const DEFAULT_SUFFIXES = ['a', 'ia', 'ina', 'andra', 'tina', 'tv', 'bot', 'official'];
 
     const PRESETS = [
         {
             id: 'ai-ml',
             name: 'AI & Machine Learning',
             search_query: 'machine learning open source llm',
-            seeds: { x: ['karpathy_lab', 'hf_hub_sim', 'ml_systems_ro'], youtube: ['KarpathyLab', 'MlSystemsRo'], instagram: ['karpathy.lab', 'ml.systems.ro'], bluesky: ['bsky.app', 'huggingface.co'], github: ['torvalds', 'karpathy'] },
-            whitelist_keywords: ['machine learning', 'deep learning', 'ai', 'ml', 'llm', 'pytorch', 'transformers', 'nlp', 'computer vision', 'researcher', 'open source', 'neural', 'data science'],
+            seeds: { x: ['karpathy_lab', 'hf_hub_sim', 'ml_systems_ro'], youtube: ['KarpathyLab', 'MlSystemsRo'], instagram: ['karpathy.lab', 'ml.systems.ro'], bluesky: ['bsky.app', 'huggingface.co'], github: ['torvalds', 'karpathy', 'rasbt'] },
+            whitelist_keywords: ['machine learning', 'deep learning', 'ai', 'ml', 'llm', 'pytorch', 'transformers', 'nlp', 'computer vision', 'researcher', 'research', 'scientist', 'engineer', 'software', 'python', 'gpu', 'cuda', 'openai', 'anthropic', 'deepmind', 'models', 'agent', 'open source', 'neural', 'data science'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'airdrop', 'follow4follow', 'parody', 'dropshipping'],
             target_domains: ['github.com', 'huggingface.co', 'arxiv.org', 'kaggle.com', 'substack.com'],
             ambiguous_tokens: DEFAULT_AMBIGUOUS,
@@ -72,8 +72,8 @@
             id: 'hardware-iot',
             name: 'Embedded & IoT Hardware',
             search_query: 'esp32 embedded iot hardware pcb',
-            seeds: { x: ['esp32_makers', 'pcb_workbench', 'iot_firmware'], youtube: ['Esp32Makers', 'PcbWorkbench'], instagram: ['esp32.makers', 'pcb.workbench'], bluesky: ['adafruit.com', 'hackaday.io'], github: ['espressif', 'adafruit'] },
-            whitelist_keywords: ['esp32', 'arduino', 'embedded', 'iot', 'firmware', 'pcb', 'stm32', 'soldering', 'sensor', 'robotics', 'hardware', 'mqtt', 'kicad'],
+            seeds: { x: ['esp32_makers', 'pcb_workbench', 'iot_firmware'], youtube: ['Esp32Makers', 'PcbWorkbench'], instagram: ['esp32.makers', 'pcb.workbench'], bluesky: ['adafruit.com', 'hackaday.io'], github: ['espressif', 'adafruit', 'micropython'] },
+            whitelist_keywords: ['esp32', 'arduino', 'embedded', 'iot', 'firmware', 'pcb', 'stm32', 'soldering', 'sensor', 'robotics', 'hardware', 'mqtt', 'kicad', 'microcontroller', 'fpga', 'electronics', 'c++', 'linux', 'maker'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody', 'spam'],
             target_domains: ['github.com', 'hackaday.io', 'wokwi.com', 'oshpark.com', 'youtube.com'],
             ambiguous_tokens: DEFAULT_AMBIGUOUS,
@@ -83,8 +83,8 @@
             id: 'indie-dev',
             name: 'Indie Software & Open Source',
             search_query: 'open source developer fullstack systems',
-            seeds: { x: ['systems_cli', 'backend_craft', 'web_perf_lab'], youtube: ['SystemsCli', 'BackendCraft'], instagram: ['systems.cli', 'backend.craft'], bluesky: ['pfrazee.com', 'simonwillison.net'], github: ['tiangolo', 'pallets'] },
-            whitelist_keywords: ['open source', 'developer', 'engineer', 'backend', 'python', 'rust', 'java', 'spring boot', 'postgresql', 'docker', 'linux', 'fullstack', 'cli'],
+            seeds: { x: ['systems_cli', 'backend_craft', 'web_perf_lab'], youtube: ['SystemsCli', 'BackendCraft'], instagram: ['systems.cli', 'backend.craft'], bluesky: ['pfrazee.com', 'simonwillison.net'], github: ['tiangolo', 'pallets', 'mitsuhiko'] },
+            whitelist_keywords: ['open source', 'developer', 'engineer', 'backend', 'python', 'rust', 'java', 'spring boot', 'postgresql', 'docker', 'linux', 'fullstack', 'cli', 'software', 'systems', 'compiler', 'kernel', 'typescript', 'go', 'c++', 'founder', 'maintainer'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'airdrop', 'dropshipping', 'follow4follow', 'parody'],
             target_domains: ['github.com', 'gitlab.com', 'substack.com', 'dev.to'],
             ambiguous_tokens: DEFAULT_AMBIGUOUS,
@@ -94,8 +94,8 @@
             id: 'robotics',
             name: 'Robotics & Mechatronics',
             search_query: 'robotics ros2 mechatronics autonomous',
-            seeds: { x: ['ros2_control', 'ftc_chassis_lab', 'mechatronics_ro'], youtube: ['Ros2Control', 'FtcChassisLab'], instagram: ['ros2.control', 'ftc.chassis.lab'], bluesky: ['bsky.app'], github: ['ros2', 'gazebosim'] },
-            whitelist_keywords: ['robotics', 'mechatronics', 'ros2', 'ftc', 'cad', 'actuator', 'control', 'kinematics', 'autonomous', 'slam', 'lidar', 'servo'],
+            seeds: { x: ['ros2_control', 'ftc_chassis_lab', 'mechatronics_ro'], youtube: ['Ros2Control', 'FtcChassisLab'], instagram: ['ros2.control', 'ftc.chassis.lab'], bluesky: ['bsky.app'], github: ['ros2', 'gazebosim', 'FIRST-Tech-Challenge'] },
+            whitelist_keywords: ['robotics', 'mechatronics', 'ros2', 'ftc', 'cad', 'actuator', 'control', 'kinematics', 'autonomous', 'slam', 'lidar', 'servo', 'ros', 'embedded', 'simulation', 'perception', 'engineer'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody'],
             target_domains: ['github.com', 'hackaday.io', 'grabcad.com', 'youtube.com'],
             ambiguous_tokens: DEFAULT_AMBIGUOUS,
@@ -105,8 +105,8 @@
             id: 'tech-creators',
             name: 'Technical Educators & Creators',
             search_query: 'coding tutorials software architecture creator',
-            seeds: { x: ['dev_educators', 'algo_visuals', 'systems_digest'], youtube: ['DevEducators', 'AlgoVisuals'], instagram: ['dev.educators', 'algo.visuals'], bluesky: ['simonwillison.net', 'bsky.app'], github: ['3b1b', 'codecrafters-io'] },
-            whitelist_keywords: ['tutorial', 'creator', 'engineering', 'educator', 'workshop', 'architecture', 'deep dive', 'youtube', 'newsletter', 'hackathon', 'coding'],
+            seeds: { x: ['dev_educators', 'algo_visuals', 'systems_digest'], youtube: ['DevEducators', 'AlgoVisuals'], instagram: ['dev.educators', 'algo.visuals'], bluesky: ['simonwillison.net', 'bsky.app'], github: ['3b1b', 'TheAlgorithms', 'codecrafters-io'] },
+            whitelist_keywords: ['tutorial', 'creator', 'engineering', 'educator', 'workshop', 'architecture', 'deep dive', 'youtube', 'newsletter', 'hackathon', 'coding', 'developer', 'author', 'speaker', 'open source', 'blog'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody', 'clickbait'],
             target_domains: ['youtube.com', 'github.com', 'substack.com', 'medium.com'],
             ambiguous_tokens: DEFAULT_AMBIGUOUS,
@@ -243,6 +243,8 @@
 
         const hay = `${norm} ${name} ${bio} ${ext}`.toLowerCase();
         const urlHay = `${ext} ${bio}`.toLowerCase();
+        const hasDepth = prof.depth != null && prof.depth !== '' && !Number.isNaN(Number(prof.depth));
+        const depth = hasDepth ? Number(prof.depth) : null;
 
         const wl = [...new Set((cfg.whitelist_keywords || []).map(s => s.trim().toLowerCase()).filter(Boolean))].filter(t => containsTerm(hay, t));
         const bl = [...new Set((cfg.blacklist_keywords || []).map(s => s.trim().toLowerCase()).filter(Boolean))].filter(t => containsTerm(hay, t));
@@ -252,21 +254,33 @@
         let score = 0;
         const reasons = [];
         if (wl.length) {
-            const pts = Math.min(60, wl.length * 18);
+            const pts = Math.min(66, wl.length * 22);
             score += pts;
             reasons.push(`+${pts} whitelist (${wl.slice(0, 4).join(', ')})`);
         }
         if (doms.length) {
-            score += 20;
-            reasons.push(`+20 target domain (${doms.join(', ')})`);
+            score += 15;
+            reasons.push(`+15 target domain (${doms.join(', ')})`);
+        } else if (ext.startsWith('http://') || ext.startsWith('https://')) {
+            score += 8;
+            reasons.push('+8 personal website');
         }
         if (followers != null && !Number.isNaN(followers)) {
             if (followers >= cfg.min_followers && followers <= cfg.max_followers) {
                 score += 15;
                 reasons.push(`+15 followers (${followers.toLocaleString()})`);
             } else {
-                score -= 20;
-                reasons.push(`-20 followers outside range`);
+                score -= 10;
+                reasons.push('-10 followers outside range');
+            }
+        }
+        if (depth !== null) {
+            if (depth === 0) {
+                score += 20;
+                reasons.push('+20 explicit seed (depth 0)');
+            } else if (depth === 1) {
+                score += 10;
+                reasons.push('+10 direct graph neighbor (depth 1)');
             }
         }
         if (bl.length) {
@@ -277,10 +291,11 @@
         score = Math.max(0, Math.min(100, score));
 
         let status = 'rejected';
+        const useAmbTriage = cfg.enable_ambiguity_triage !== false;
         if (bl.length && cfg.hard_reject_blacklist) {
             status = 'rejected';
             reasons.push('Hard-rejected by blacklist');
-        } else if (flags.length && wl.length < 2 && score >= cfg.review_threshold) {
+        } else if (useAmbTriage && flags.length && wl.length < 2 && score >= cfg.review_threshold) {
             status = 'review';
             reasons.push(`Needs Review (${flags[0]})`);
         } else if (score >= cfg.approve_threshold) {
@@ -720,10 +735,15 @@
                 list = list.filter(p => p.handle.toLowerCase().includes(q) || p.display_name.toLowerCase().includes(q) || p.bio.toLowerCase().includes(q));
             }
             if (sort === 'followers_desc') list.sort((a, b) => (b.followers || 0) - (a.followers || 0));
+            else if (sort === 'score_asc') list.sort((a, b) => a.score - b.score || (a.followers || 0) - (b.followers || 0));
+            else if (sort === 'ambiguous_first') list.sort((a, b) => ((b.ambiguity_flags?.length ? 1 : 0) - (a.ambiguity_flags?.length ? 1 : 0)) || b.score - a.score);
             else if (sort === 'depth_asc') list.sort((a, b) => a.depth - b.depth || b.score - a.score);
             else if (sort === 'recent') list.sort((a, b) => b.id - a.id);
             else list.sort((a, b) => b.score - a.score || (b.followers || 0) - (a.followers || 0));
             return list;
+        },
+        listRuns() {
+            return [...state.runs.values()].map(r => r.run).reverse();
         },
         reviewProfile(runId, pid, decision, addWl = '', addBl = '') {
             const rec = state.runs.get(runId);
@@ -739,6 +759,42 @@
                 }
             }
             return null;
+        },
+        bulkReview(runId, decision, { sourceStatus = 'review', minScore = null, search = '' } = {}) {
+            const rec = state.runs.get(runId);
+            if (!rec) return null;
+            const q = String(search || '').trim().toLowerCase();
+            let updatedCount = 0;
+            for (const p of rec.profiles.values()) {
+                const eff = p.effective_status || p.status;
+                if (sourceStatus !== 'all' && eff !== sourceStatus) continue;
+                if (minScore != null && p.score < minScore) continue;
+                if (q && !(p.handle.toLowerCase().includes(q) || p.display_name.toLowerCase().includes(q) || p.bio.toLowerCase().includes(q))) continue;
+                p.review_override = decision;
+                p.effective_status = decision;
+                updatedCount += 1;
+            }
+            recomputeCounts(rec);
+            addLog(rec, 'INFO', 'review', `Bulk action: set ${updatedCount} profile(s) to '${decision}'.`);
+            return { updated_count: updatedCount, run: rec.run };
+        },
+        rescoreRun(runId, config, clearOverrides = false) {
+            const rec = state.runs.get(runId);
+            if (!rec) return null;
+            rec.run.config = { ...config };
+            let count = 0;
+            for (const [k, p] of rec.profiles.entries()) {
+                const res = scoreProfile(p, config);
+                res.id = p.id;
+                res.discovered_from = p.discovered_from;
+                res.review_override = clearOverrides ? null : p.review_override;
+                res.effective_status = res.review_override || res.status;
+                rec.profiles.set(k, res);
+                count += 1;
+            }
+            recomputeCounts(rec);
+            addLog(rec, 'INFO', 'scoring', `Re-scored ${count} cached profile(s): ${rec.run.approved_count} approved, ${rec.run.review_count} review, ${rec.run.rejected_count} rejected.`);
+            return { rescored_count: count, run: rec.run };
         },
         getGraph(runId) {
             const rec = state.runs.get(runId);

@@ -81,33 +81,51 @@
 
         <!-- Main Viewport -->
         <div class="viewport">
-            <header class="command-bar">
-                <div class="cmd-left">
-                    <button type="button" id="mobileNavBtn" class="btn-icon mobile-only" aria-label="Toggle Navigation">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
-                    </button>
-                    <h1 class="view-title" id="activeViewTitle">Telemetry</h1>
-                    <div class="cmd-divider"></div>
-                    <div class="platform-pills" id="platformPills"></div>
-                    <div class="segmented mode-switcher" id="modeSegmented" role="group" aria-label="Execution Mode">
-                        <button type="button" class="seg-btn seg-live active" data-mode="live"><span class="status-dot"></span>Live API</button>
-                        <button type="button" class="seg-btn seg-demo" data-mode="demo"><span class="status-dot"></span>Demo Mode</button>
+            <header class="top-chrome">
+                <div class="command-bar">
+                    <div class="cmd-left">
+                        <button type="button" id="mobileNavBtn" class="btn-icon mobile-only" aria-label="Toggle Navigation">
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+                        </button>
+                        <h1 class="view-title" id="activeViewTitle">Telemetry</h1>
+                        <div class="cmd-divider"></div>
+                        <div class="platform-pills" id="platformPills"></div>
+                    </div>
+
+                    <div class="cmd-right">
+                        <div class="segmented mode-switcher" id="modeSegmented" role="group" aria-label="Execution Mode">
+                            <button type="button" class="seg-btn seg-live active" data-mode="live"><span class="status-dot"></span>Live API</button>
+                            <button type="button" class="seg-btn seg-demo" data-mode="demo"><span class="status-dot"></span>Demo Mode</button>
+                        </div>
                     </div>
                 </div>
 
-                <div class="cmd-right">
-                    <span id="runStatusBadge" class="status-pill pill-idle">
-                        <span class="status-dot"></span>
-                        <span class="status-text">IDLE</span>
-                    </span>
-                    <button type="button" id="openConfigBtn" class="btn btn-outline">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h8M12 4h2M2 8h3M7 8h7M2 12h6M10 12h4"/><circle cx="11" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="9" cy="12" r="1.4"/></svg>
-                        <span>Configure</span>
-                    </button>
-                    <button type="button" id="startBtn" class="btn btn-white">Start</button>
-                    <button type="button" id="pauseBtn" class="btn btn-outline" disabled>Pause</button>
-                    <button type="button" id="stopBtn" class="btn btn-danger-outline" disabled>Stop</button>
-                    <button type="button" id="newSearchBtn" class="btn btn-ghost">Reset</button>
+                <!-- Prominent Mission Control Action Deck -->
+                <div class="mission-deck">
+                    <div class="mission-meta">
+                        <span id="runStatusBadge" class="status-pill pill-idle">
+                            <span class="status-dot"></span>
+                            <span class="status-text">IDLE</span>
+                        </span>
+                        <span id="missionSummary" class="mission-summary mono">AI &amp; ML · 3 workers · depth 2 · max 35</span>
+                        <select id="runHistorySelect" class="run-history-select" aria-label="Run History">
+                            <option value="">Current / New Run</option>
+                        </select>
+                    </div>
+
+                    <div class="mission-actions">
+                        <button type="button" id="openConfigBtn" class="btn btn-configure">
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h8M12 4h2M2 8h3M7 8h7M2 12h6M10 12h4"/><circle cx="11" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="9" cy="12" r="1.4"/></svg>
+                            <span>Configure Run</span>
+                        </button>
+                        <button type="button" id="startBtn" class="btn btn-white btn-start-primary">
+                            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3.2l8 4.8-8 4.8V3.2z"/></svg>
+                            <span>Start Discovery</span>
+                        </button>
+                        <button type="button" id="pauseBtn" class="btn btn-outline" disabled>Pause</button>
+                        <button type="button" id="stopBtn" class="btn btn-danger-outline" disabled>Stop</button>
+                        <button type="button" id="newSearchBtn" class="btn btn-ghost">Reset</button>
+                    </div>
                 </div>
             </header>
 
@@ -198,10 +216,13 @@
                         </select>
                         <select id="profileSortSelect">
                             <option value="score_desc">Sort: Score &darr;</option>
+                            <option value="score_asc">Sort: Score &uarr;</option>
                             <option value="followers_desc">Sort: Followers &darr;</option>
+                            <option value="ambiguous_first">Sort: Ambiguous First</option>
                             <option value="depth_asc">Sort: BFS Depth &uarr;</option>
                             <option value="recent">Sort: Most Recent</option>
                         </select>
+                        <button type="button" id="rescoreFromProfilesBtn" class="btn btn-outline">Re-score Run</button>
                         <button type="button" id="exportCsvBtn" class="btn btn-outline">Export CSV</button>
                         <button type="button" id="exportJsonBtn" class="btn btn-ghost">Export JSON</button>
                     </div>
@@ -216,10 +237,11 @@
                                     <th>Score</th>
                                     <th>Signals &amp; Flags</th>
                                     <th>State</th>
+                                    <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="profilesTableBody">
-                                <tr><td colspan="6" class="empty-cell">No entities indexed yet. Press Start in the command bar.</td></tr>
+                                <tr><td colspan="7" class="empty-cell">No entities indexed yet. Press Start Discovery in Mission Control.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -229,6 +251,20 @@
                 <section class="tab-panel" id="tab-review">
                     <div class="callout">
                         Borderline profiles and accounts matching ambiguous tokens or base+suffix variants (&lt;2 confirming whitelist signals) are isolated here for analyst review.
+                    </div>
+                    <div class="toolbar">
+                        <input type="text" id="reviewSearchInput" class="search-input" placeholder="Search triage @handle, name, or bio...">
+                        <select id="reviewSortSelect">
+                            <option value="score_desc">Sort: Score &darr;</option>
+                            <option value="score_asc">Sort: Score &uarr;</option>
+                            <option value="followers_desc">Sort: Followers &darr;</option>
+                            <option value="ambiguous_first">Sort: Ambiguous First</option>
+                            <option value="depth_asc">Sort: BFS Depth &uarr;</option>
+                        </select>
+                        <button type="button" id="approveAllReviewBtn" class="btn btn-white" disabled>Approve All (0)</button>
+                        <button type="button" id="approveHighReviewBtn" class="btn btn-emerald-outline" disabled>Approve &ge; 40</button>
+                        <button type="button" id="rejectAllReviewBtn" class="btn btn-danger-outline" disabled>Reject All</button>
+                        <button type="button" id="rescoreFromReviewBtn" class="btn btn-outline">Re-score Run</button>
                     </div>
                     <div id="reviewQueueList" class="review-grid">
                         <p class="empty-msg">Triage queue is clear.</p>
@@ -543,7 +579,7 @@
             <div class="drawer-section">
                 <h3>Signal Scoring</h3>
                 <div class="field">
-                    <label for="whitelistInput">Whitelist Keywords (+18 pts each)</label>
+                    <label for="whitelistInput">Whitelist Keywords (+22 pts each, cap +66)</label>
                     <textarea id="whitelistInput" rows="2"></textarea>
                 </div>
                 <div class="field">
@@ -557,12 +593,18 @@
                     </label>
                 </div>
                 <div class="field">
-                    <label for="domainsInput">Target Domains (+20 pts)</label>
+                    <label for="domainsInput">Target Domains (+15 pts; +8 personal site)</label>
                     <input type="text" id="domainsInput" placeholder="github.com, huggingface.co">
                 </div>
 
                 <details class="advanced-rules">
                     <summary>Ambiguity Disambiguation &amp; Thresholds</summary>
+                    <div class="field checkbox-field">
+                        <label>
+                            <input type="checkbox" id="ambiguityTriageCheck" checked>
+                            Isolate ambiguous names/suffixes in Triage Queue (&lt;2 whitelist hits)
+                        </label>
+                    </div>
                     <div class="field">
                         <label for="ambiguousInput">Ambiguous Tokens (routed to Triage if &lt;2 whitelist hits)</label>
                         <input type="text" id="ambiguousInput">
@@ -574,7 +616,7 @@
                     <div class="two-col">
                         <div class="field">
                             <label for="minFollowersInput">Min Followers</label>
-                            <input type="number" id="minFollowersInput" min="0" value="25">
+                            <input type="number" id="minFollowersInput" min="0" value="10">
                         </div>
                         <div class="field">
                             <label for="maxFollowersInput">Max Followers</label>
@@ -584,11 +626,11 @@
                     <div class="two-col">
                         <div class="field">
                             <label for="approveThresholdInput">Approve Score &ge;</label>
-                            <input type="number" id="approveThresholdInput" min="1" max="100" value="50">
+                            <input type="number" id="approveThresholdInput" min="1" max="100" value="45">
                         </div>
                         <div class="field">
                             <label for="reviewThresholdInput">Review Score &ge;</label>
-                            <input type="number" id="reviewThresholdInput" min="0" max="99" value="25">
+                            <input type="number" id="reviewThresholdInput" min="0" max="99" value="20">
                         </div>
                     </div>
                 </details>
@@ -628,6 +670,7 @@
 
         <div class="drawer-foot">
             <button type="button" id="drawerDoneBtn" class="btn btn-outline">Close</button>
+            <button type="button" id="drawerRescoreBtn" class="btn btn-outline">Re-score Active Run</button>
             <button type="button" id="drawerStartBtn" class="btn btn-white">Apply &amp; Start Run</button>
         </div>
     </aside>

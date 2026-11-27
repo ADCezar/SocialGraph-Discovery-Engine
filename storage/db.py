@@ -351,6 +351,144 @@ class DiscoveryDatabase:
             ).fetchone()
             return self._row_to_profile(row) if row else None
 
+    def bulk_review_profiles(
+        self,
+        run_id: str,
+        decision: str,
+        source_status: str = "review",
+        min_score: Optional[int] = None,
+        search: str = "",
+    ) -> Dict[str, Any]:
+        """Bulk approve or reject profiles matching status, minimum score, and search filter."""
+        if decision not in ("approved", "rejected"):
+            raise ValueError("Decision must be 'approved' or 'rejected'.")
+        if source_status not in ("review", "rejected", "approved", "all"):
+            raise ValueError("Invalid source_status filter.")
+        with self._lock:
+            run = self.get_run(run_id)
+            if not run:
+                raise ValueError(f"Run '{run_id}' not found.")
+            where = ["run_id = ?"]
+            params: List[Any] = [decision, run_id]
+            if source_status != "all":
+                where.append("COALESCE(review_override, status) = ?")
+                params.append(source_status)
+            if min_score is not None:
+                where.append("score >= ?")
+                params.append(int(min_score))
+            if search.strip():
+                like = f"%{search.strip().lower()}%"
+                where.append("(LOWER(handle) LIKE ? OR LOWER(display_name) LIKE ? OR LOWER(bio) LIKE ?)")
+                params.extend([like, like, like])
+
+            cur = self._conn.execute(
+                f"UPDATE profiles SET review_override = ? WHERE {' AND '.join(where)}",
+                params,
+            )
+            self.recompute_run_counts(run_id)
+            updated_count = int(cur.rowcount)
+            self.add_log(
+                run_id,
+                "INFO",
+                "review",
+                f"Bulk action: set {updated_count} profile(s) to '{decision}'.",
+            )
+            return {"updated_count": updated_count, "run": self.get_run(run_id)}
+
+    def rescore_run_profiles(
+        self,
+        run_id: str,
+        config: Any,
+        clear_overrides: bool = False,
+    ) -> Dict[str, Any]:
+        """Re-score already fetched profiles in SQLite against updated criteria without API calls."""
+        from engine.models import DiscoveryConfig
+        from engine.scoring import score_profile
+
+        cfg = config.normalized() if isinstance(config, DiscoveryConfig) else DiscoveryConfig.from_dict(config)
+        with self._lock:
+            run = self.get_run(run_id)
+            if not run:
+                raise ValueError(f"Run '{run_id}' not found.")
+            rows = self._conn.execute(
+                "SELECT * FROM profiles WHERE run_id = ?", (run_id,)
+            ).fetchall()
+            rescored_count = 0
+            for r in rows:
+                prof_input = {
+                    "platform": r["platform"],
+                    "handle": r["handle"],
+                    "normalized_handle": r["normalized_handle"],
+                    "display_name": r["display_name"],
+                    "bio": r["bio"],
+                    "followers": r["followers"],
+                    "following_count": r["following_count"],
+                    "external_url": r["external_url"],
+                    "profile_url": r["profile_url"],
+                    "depth": r["depth"],
+                }
+                res = score_profile(prof_input, cfg)
+                if clear_overrides:
+                    self._conn.execute(
+                        """
+                        UPDATE profiles
+                        SET score = ?, status = ?, review_override = NULL,
+                            matched_whitelist_json = ?, matched_blacklist_json = ?,
+                            matched_domains_json = ?, ambiguity_flags_json = ?, reasons_json = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            int(res["score"]),
+                            res["status"],
+                            json.dumps(res["matched_whitelist"]),
+                            json.dumps(res["matched_blacklist"]),
+                            json.dumps(res["matched_domains"]),
+                            json.dumps(res["ambiguity_flags"]),
+                            json.dumps(res["reasons"]),
+                            r["id"],
+                        ),
+                    )
+                else:
+                    self._conn.execute(
+                        """
+                        UPDATE profiles
+                        SET score = ?, status = ?,
+                            matched_whitelist_json = ?, matched_blacklist_json = ?,
+                            matched_domains_json = ?, ambiguity_flags_json = ?, reasons_json = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            int(res["score"]),
+                            res["status"],
+                            json.dumps(res["matched_whitelist"]),
+                            json.dumps(res["matched_blacklist"]),
+                            json.dumps(res["matched_domains"]),
+                            json.dumps(res["ambiguity_flags"]),
+                            json.dumps(res["reasons"]),
+                            r["id"],
+                        ),
+                    )
+                rescored_count += 1
+
+            self._conn.execute(
+                "UPDATE runs SET config_json = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(cfg.to_dict()), time.time(), run_id),
+            )
+            self.recompute_run_counts(run_id)
+            updated_run = self.get_run(run_id)
+            self.add_log(
+                run_id,
+                "INFO",
+                "scoring",
+                (
+                    f"Re-scored {rescored_count} cached profile(s): "
+                    f"{updated_run['approved_count']} approved, "
+                    f"{updated_run['review_count']} review, "
+                    f"{updated_run['rejected_count']} rejected."
+                ),
+            )
+            return {"rescored_count": rescored_count, "run": updated_run}
+
     def append_run_keyword(self, run_id: str, list_field: str, keyword: str) -> None:
         """Persist a new whitelist or blacklist token into the run's stored config."""
         clean = str(keyword or "").strip().lower()
@@ -403,10 +541,12 @@ class DiscoveryDatabase:
 
             order_clause = {
                 "score_desc": "score DESC, COALESCE(followers, 0) DESC",
+                "score_asc": "score ASC, COALESCE(followers, 0) ASC",
                 "followers_desc": "COALESCE(followers, 0) DESC, score DESC",
+                "ambiguous_first": "(CASE WHEN ambiguity_flags_json != '[]' THEN 0 ELSE 1 END) ASC, score DESC, COALESCE(followers, 0) DESC",
                 "depth_asc": "depth ASC, score DESC",
                 "recent": "id DESC",
-            }.get(sort, "score DESC")
+            }.get(sort, "score DESC, COALESCE(followers, 0) DESC")
 
             rows = self._conn.execute(f"{query} ORDER BY {order_clause}", params).fetchall()
             return [self._row_to_profile(r) for r in rows]

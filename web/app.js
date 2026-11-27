@@ -40,6 +40,8 @@
         activeViewTitle: $('activeViewTitle'),
         runtimeBadge: $('runtimeModeBadge'),
         railSummary: $('railConfigSummary'),
+        missionSummary: $('missionSummary'),
+        runHistorySelect: $('runHistorySelect'),
         statusBadge: $('runStatusBadge'),
         platformPills: $('platformPills'),
         platformHint: $('platformHint'),
@@ -53,6 +55,7 @@
         configDrawer: $('configDrawer'),
         drawerBackdrop: $('drawerBackdrop'),
         drawerDoneBtn: $('drawerDoneBtn'),
+        drawerRescoreBtn: $('drawerRescoreBtn'),
         drawerStartBtn: $('drawerStartBtn'),
         presetSelect: $('presetSelect'),
         seedInput: $('seedHandlesInput'),
@@ -60,6 +63,7 @@
         wlInput: $('whitelistInput'),
         blInput: $('blacklistInput'),
         hardRejectCheck: $('hardRejectCheck'),
+        ambiguityTriageCheck: $('ambiguityTriageCheck'),
         domainsInput: $('domainsInput'),
         ambiguousInput: $('ambiguousInput'),
         suffixesInput: $('suffixesInput'),
@@ -93,9 +97,16 @@
         profileSearch: $('profileSearchInput'),
         profileStatus: $('profileStatusFilter'),
         profileSort: $('profileSortSelect'),
+        rescoreFromProfilesBtn: $('rescoreFromProfilesBtn'),
         exportCsvBtn: $('exportCsvBtn'),
         exportJsonBtn: $('exportJsonBtn'),
         profilesBody: $('profilesTableBody'),
+        reviewSearchInput: $('reviewSearchInput'),
+        reviewSortSelect: $('reviewSortSelect'),
+        approveAllReviewBtn: $('approveAllReviewBtn'),
+        approveHighReviewBtn: $('approveHighReviewBtn'),
+        rejectAllReviewBtn: $('rejectAllReviewBtn'),
+        rescoreFromReviewBtn: $('rescoreFromReviewBtn'),
         reviewList: $('reviewQueueList'),
         hideRejectedGraph: $('hideRejectedGraph'),
         resetGraphBtn: $('resetGraphBtn'),
@@ -183,7 +194,13 @@
     function updateRailSummary() {
         const preset = appState.meta.presets.find(p => p.id === appState.presetId);
         const pName = preset ? preset.name.split('&')[0].trim() : appState.presetId;
-        els.railSummary.textContent = `${els.workersSlider.value} workers · ${pName}`;
+        const workers = els.workersSlider.value;
+        const depth = els.maxDepth.value || '2';
+        const maxEnt = els.maxProfiles.value || '35';
+        els.railSummary.textContent = `${workers} workers · ${pName}`;
+        if (els.missionSummary) {
+            els.missionSummary.textContent = `${pName} · ${workers} workers · depth ${depth} · max ${maxEnt}`;
+        }
     }
 
     function setDrawerOpen(open) {
@@ -210,15 +227,45 @@
             disambiguation_suffixes: splitCsvList(els.suffixesInput.value),
             min_followers: Number(els.minFollowers.value || 0),
             max_followers: Number(els.maxFollowers.value || 5000000),
-            approve_threshold: Number(els.approveThresh.value || 50),
-            review_threshold: Number(els.reviewThresh.value || 25),
+            approve_threshold: Number(els.approveThresh.value || 45),
+            review_threshold: Number(els.reviewThresh.value || 20),
             hard_reject_blacklist: els.hardRejectCheck.checked,
+            enable_ambiguity_triage: els.ambiguityTriageCheck.checked,
             workers: Number(els.workersSlider.value || 3),
             interval_min: Number(els.intervalMin.value || 0.2),
             interval_max: Number(els.intervalMax.value || 0.5),
             max_depth: Number(els.maxDepth.value || 2),
             max_profiles: Number(els.maxProfiles.value || 35)
         };
+    }
+
+    function applyRunConfigToForm(cfg) {
+        if (!cfg || typeof cfg !== 'object') return;
+        appState.platform = cfg.platform || appState.platform;
+        appState.presetId = cfg.preset_id || appState.presetId;
+        if (els.presetSelect) els.presetSelect.value = appState.presetId;
+        setExecutionMode(cfg.mode || appState.mode);
+        renderPlatformControls();
+        els.seedInput.value = (cfg.seed_handles || []).join(', ');
+        els.queryInput.value = cfg.search_query || '';
+        els.wlInput.value = (cfg.whitelist_keywords || []).join(', ');
+        els.blInput.value = (cfg.blacklist_keywords || []).join(', ');
+        els.domainsInput.value = (cfg.target_domains || []).join(', ');
+        els.ambiguousInput.value = (cfg.ambiguous_tokens || []).join(', ');
+        els.suffixesInput.value = (cfg.disambiguation_suffixes || []).join(', ');
+        els.minFollowers.value = String(cfg.min_followers ?? 10);
+        els.maxFollowers.value = String(cfg.max_followers ?? 5000000);
+        els.approveThresh.value = String(cfg.approve_threshold ?? 45);
+        els.reviewThresh.value = String(cfg.review_threshold ?? 20);
+        els.hardRejectCheck.checked = cfg.hard_reject_blacklist !== false;
+        els.ambiguityTriageCheck.checked = cfg.enable_ambiguity_triage !== false;
+        els.workersSlider.value = String(cfg.workers ?? 3);
+        els.workersValue.textContent = els.workersSlider.value;
+        els.intervalMin.value = String(cfg.interval_min ?? 0.2);
+        els.intervalMax.value = String(cfg.interval_max ?? 0.5);
+        els.maxDepth.value = String(cfg.max_depth ?? 2);
+        els.maxProfiles.value = String(cfg.max_profiles ?? 35);
+        updateRailSummary();
     }
 
     function applyPresetToForm(presetId) {
@@ -321,6 +368,30 @@
         els.pauseBtn.disabled = !(running || paused);
         els.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
         els.stopBtn.disabled = !(running || paused);
+        const hasRun = Boolean(appState.currentRunId);
+        if (els.rescoreFromProfilesBtn) els.rescoreFromProfilesBtn.disabled = !hasRun;
+        if (els.rescoreFromReviewBtn) els.rescoreFromReviewBtn.disabled = !hasRun;
+        if (els.drawerRescoreBtn) els.drawerRescoreBtn.disabled = !hasRun;
+    }
+
+    async function refreshRunHistory() {
+        let runs = [];
+        try {
+            if (appState.backendOnline) {
+                const res = await apiJson('/api/runs');
+                runs = res.runs || [];
+            } else {
+                runs = window.SocialGraphDemoEngine.listRuns();
+            }
+        } catch {
+            runs = [];
+        }
+        const cur = appState.currentRunId || '';
+        els.runHistorySelect.innerHTML = '<option value="">Current / New Run</option>' + runs.map(r => {
+            const label = `${r.id} · ${String(r.platform || '').toUpperCase()} (${r.mode}) · ${r.unique_profiles} [${r.status}]`;
+            return `<option value="${escapeHtml(r.id)}">${escapeHtml(label)}</option>`;
+        }).join('');
+        els.runHistorySelect.value = runs.some(r => r.id === cur) ? cur : '';
     }
 
     function renderOverview(run, workers, logs) {
@@ -374,7 +445,7 @@
 
     function renderProfilesTable(profiles) {
         if (!profiles.length) {
-            els.profilesBody.innerHTML = '<tr><td colspan="6" class="empty-cell">No entities match the active filter.</td></tr>';
+            els.profilesBody.innerHTML = '<tr><td colspan="7" class="empty-cell">No entities match the active filter.</td></tr>';
             return;
         }
         els.profilesBody.innerHTML = profiles.map(p => {
@@ -397,13 +468,30 @@
                     </td>
                     <td><div class="pill-list">${wlPills}${flagPills}${blPills}</div></td>
                     <td><span class="status-tag status-${status}">${status === 'review' ? 'Triage' : status}</span></td>
+                    <td>
+                        <div class="table-actions">
+                            <button type="button" class="btn btn-outline btn-sm" data-inline-review="approved" data-pid="${p.id}"${status === 'approved' ? ' disabled' : ''}>Approve</button>
+                            <button type="button" class="btn btn-danger-outline btn-sm" data-inline-review="rejected" data-pid="${p.id}"${status === 'rejected' ? ' disabled' : ''}>Reject</button>
+                        </div>
+                    </td>
                 </tr>
             `;
         }).join('');
+
+        els.profilesBody.querySelectorAll('[data-inline-review]').forEach(btn => {
+            btn.addEventListener('click', () => handleReviewAction(Number(btn.dataset.pid), btn.dataset.inlineReview));
+        });
     }
 
     function renderReviewQueue(profiles) {
         const pending = profiles.filter(p => (p.effective_status || p.status) === 'review');
+        const highCount = pending.filter(p => Number(p.score) >= 40).length;
+        els.approveAllReviewBtn.textContent = `Approve All (${pending.length})`;
+        els.approveAllReviewBtn.disabled = pending.length === 0;
+        els.approveHighReviewBtn.textContent = `Approve ≥ 40 (${highCount})`;
+        els.approveHighReviewBtn.disabled = highCount === 0;
+        els.rejectAllReviewBtn.disabled = pending.length === 0;
+
         if (!pending.length) {
             els.reviewList.innerHTML = '<p class="empty-msg">Triage queue is clear.</p>';
             return;
@@ -474,6 +562,54 @@
             window.SocialGraphDemoEngine.reviewProfile(appState.currentRunId, pid, decision, addWl, addBl);
         }
         await refreshActiveRun();
+        await refreshRunHistory();
+    }
+
+    async function handleBulkReview(decision, minScore = null) {
+        if (!appState.currentRunId) return;
+        const search = els.reviewSearchInput.value.trim();
+        try {
+            if (appState.backendOnline) {
+                await apiJson(`/api/runs/${appState.currentRunId}/review/bulk`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        decision,
+                        source_status: 'review',
+                        min_score: minScore,
+                        search
+                    })
+                });
+            } else {
+                window.SocialGraphDemoEngine.bulkReview(appState.currentRunId, decision, {
+                    sourceStatus: 'review',
+                    minScore,
+                    search
+                });
+            }
+            await refreshActiveRun();
+            await refreshRunHistory();
+        } catch (err) {
+            window.alert(`Bulk action failed: ${err.message}`);
+        }
+    }
+
+    async function handleRescoreActiveRun(clearOverrides = false) {
+        if (!appState.currentRunId) return;
+        const config = buildConfigFromForm();
+        try {
+            if (appState.backendOnline) {
+                await apiJson(`/api/runs/${appState.currentRunId}/rescore`, {
+                    method: 'POST',
+                    body: JSON.stringify({ config, clear_overrides: clearOverrides })
+                });
+            } else {
+                window.SocialGraphDemoEngine.rescoreRun(appState.currentRunId, config, clearOverrides);
+            }
+            await refreshActiveRun();
+            await refreshRunHistory();
+        } catch (err) {
+            window.alert(`Re-score failed: ${err.message}`);
+        }
     }
 
     // Graph Canvas
@@ -560,21 +696,25 @@
 
     async function refreshActiveRun() {
         if (!appState.currentRunId) return;
-        let runObj, workers, logs, profiles, graph;
+        let runObj, workers, logs, profiles, reviewProfiles, graph;
         const statusF = els.profileStatus.value;
         const searchF = els.profileSearch.value;
         const sortF = els.profileSort.value;
+        const revSearch = els.reviewSearchInput.value;
+        const revSort = els.reviewSortSelect.value;
 
         if (appState.backendOnline) {
-            const [runRes, profRes, logRes, graphRes] = await Promise.all([
+            const [runRes, profRes, revRes, logRes, graphRes] = await Promise.all([
                 apiJson(`/api/runs/${appState.currentRunId}`),
                 apiJson(`/api/runs/${appState.currentRunId}/profiles?status=${encodeURIComponent(statusF)}&search=${encodeURIComponent(searchF)}&sort=${encodeURIComponent(sortF)}`),
+                apiJson(`/api/runs/${appState.currentRunId}/profiles?status=review&search=${encodeURIComponent(revSearch)}&sort=${encodeURIComponent(revSort)}`),
                 apiJson(`/api/runs/${appState.currentRunId}/logs?limit=120`),
                 apiJson(`/api/runs/${appState.currentRunId}/graph`)
             ]);
             runObj = runRes.run;
             workers = runRes.workers || [];
             profiles = profRes.profiles || [];
+            reviewProfiles = revRes.profiles || [];
             logs = logRes.logs || [];
             graph = graphRes;
         } else {
@@ -582,6 +722,7 @@
             runObj = res?.run;
             workers = res?.workers || [];
             profiles = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, statusF, searchF, sortF);
+            reviewProfiles = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, 'review', revSearch, revSort);
             logs = window.SocialGraphDemoEngine.getLogs(appState.currentRunId);
             graph = window.SocialGraphDemoEngine.getGraph(appState.currentRunId);
         }
@@ -592,20 +733,13 @@
         updateControlButtons(runObj.status);
         renderOverview(runObj, workers, logs);
         renderProfilesTable(profiles);
-
-        let allReview = profiles;
-        if (statusF && appState.backendOnline) {
-            const rAll = await apiJson(`/api/runs/${appState.currentRunId}/profiles?status=review`);
-            allReview = rAll.profiles || [];
-        } else if (statusF) {
-            allReview = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, 'review');
-        }
-        renderReviewQueue(allReview);
+        renderReviewQueue(reviewProfiles);
         drawGraph();
 
         if (['completed', 'stopped', 'error'].includes(runObj.status) && appState.pollTimer) {
             clearInterval(appState.pollTimer);
             appState.pollTimer = null;
+            refreshRunHistory();
         }
     }
 
@@ -631,6 +765,7 @@
             }
             startPolling();
             await refreshActiveRun();
+            await refreshRunHistory();
         } catch (err) {
             window.alert(`Unable to start run: ${err.message}`);
         }
@@ -647,6 +782,7 @@
         }
         if (action === 'resume') startPolling();
         await refreshActiveRun();
+        await refreshRunHistory();
     }
 
     async function handleStop() {
@@ -657,6 +793,7 @@
             window.SocialGraphDemoEngine.action(appState.currentRunId, 'stop');
         }
         await refreshActiveRun();
+        await refreshRunHistory();
     }
 
     async function handleNewSearch() {
@@ -673,11 +810,13 @@
         appState.graphData = { nodes: [], edges: [] };
         appState.graphLayout.clear();
         els.graphInspector.classList.add('hidden');
+        if (els.runHistorySelect) els.runHistorySelect.value = '';
         updateControlButtons('idle');
         renderOverview(null, [], []);
         renderProfilesTable([]);
         renderReviewQueue([]);
         drawGraph();
+        await refreshRunHistory();
     }
 
     function downloadTextFile(filename, content, mime) {
@@ -957,6 +1096,10 @@
             setDrawerOpen(false);
             handleStart();
         });
+        els.drawerRescoreBtn.addEventListener('click', () => {
+            setDrawerOpen(false);
+            handleRescoreActiveRun(false);
+        });
         window.addEventListener('keydown', (ev) => {
             if (ev.key === 'Escape') {
                 setDrawerOpen(false);
@@ -985,6 +1128,32 @@
             updateRailSummary();
             if (!appState.currentRunId) els.workersSummary.textContent = `Configured: ${els.workersSlider.value}`;
         });
+        els.maxDepth.addEventListener('input', updateRailSummary);
+        els.maxProfiles.addEventListener('input', updateRailSummary);
+
+        els.runHistorySelect.addEventListener('change', async () => {
+            const selectedId = els.runHistorySelect.value;
+            if (!selectedId) {
+                await handleNewSearch();
+                return;
+            }
+            if (appState.pollTimer) {
+                clearInterval(appState.pollTimer);
+                appState.pollTimer = null;
+            }
+            appState.currentRunId = selectedId;
+            appState.graphLayout.clear();
+            let runObj = null;
+            if (appState.backendOnline) {
+                const res = await apiJson(`/api/runs/${selectedId}`);
+                runObj = res.run;
+            } else {
+                runObj = window.SocialGraphDemoEngine.getRun(selectedId)?.run;
+            }
+            if (runObj?.config) applyRunConfigToForm(runObj.config);
+            await refreshActiveRun();
+            if (runObj?.status === 'running') startPolling();
+        });
 
         els.startBtn.addEventListener('click', handleStart);
         els.pauseBtn.addEventListener('click', handlePauseResume);
@@ -994,8 +1163,17 @@
         els.profileSearch.addEventListener('input', refreshActiveRun);
         els.profileStatus.addEventListener('change', refreshActiveRun);
         els.profileSort.addEventListener('change', refreshActiveRun);
+        els.rescoreFromProfilesBtn.addEventListener('click', () => handleRescoreActiveRun(false));
         els.exportCsvBtn.addEventListener('click', () => handleExport('csv'));
         els.exportJsonBtn.addEventListener('click', () => handleExport('json'));
+
+        // Triage Queue Toolbar
+        els.reviewSearchInput.addEventListener('input', refreshActiveRun);
+        els.reviewSortSelect.addEventListener('change', refreshActiveRun);
+        els.approveAllReviewBtn.addEventListener('click', () => handleBulkReview('approved', null));
+        els.approveHighReviewBtn.addEventListener('click', () => handleBulkReview('approved', 40));
+        els.rejectAllReviewBtn.addEventListener('click', () => handleBulkReview('rejected', null));
+        els.rescoreFromReviewBtn.addEventListener('click', () => handleRescoreActiveRun(false));
 
         // Graph interactions
         els.hideRejectedGraph.addEventListener('change', drawGraph);
@@ -1203,8 +1381,9 @@
 
         renderPlatformControls();
         applyPresetToForm(appState.meta.presets[0]?.id || 'ai-ml');
+        updateControlButtons('idle');
         wireEvents();
-        await Promise.all([refreshCredentials(), refreshSnapshots()]);
+        await Promise.all([refreshCredentials(), refreshSnapshots(), refreshRunHistory()]);
     }
 
     init();

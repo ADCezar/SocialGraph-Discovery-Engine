@@ -2,6 +2,9 @@
 
 import unittest
 
+from unittest.mock import patch
+
+from connectors.github_conn import GitHubConnector
 from engine.models import DiscoveryConfig
 from engine.scoring import normalize_handle, score_profile
 
@@ -105,6 +108,57 @@ class TestScoringAndNormalization(unittest.TestCase):
         )
         self.assertEqual(res["status"], "rejected")
         self.assertIn("crypto scam", res["matched_blacklist"])
+
+    def test_github_enrichment_depth_proximity_and_ambiguity_toggle(self) -> None:
+        conn = GitHubConnector()
+        payload = {
+            "login": "jane_dev",
+            "name": "Jane Doe",
+            "bio": "",
+            "company": "@openai",
+            "location": "Zurich",
+            "public_repos": 42,
+            "followers": 350,
+            "following": 20,
+            "blog": "janedoe.ai",
+            "html_url": "https://github.com/jane_dev",
+        }
+        with patch.object(conn, "_get_json", return_value=(payload, {})):
+            prof = conn.fetch_profile("jane_dev")
+        self.assertIn("Company: @openai", prof["bio"])
+        self.assertIn("Location: Zurich", prof["bio"])
+        self.assertIn("42 public repos", prof["bio"])
+        self.assertEqual(prof["external_url"], "https://janedoe.ai")
+
+        # Seed depth=0 gets +20 proximity bonus and +8 personal website bonus
+        prof["depth"] = 0
+        seed_scored = score_profile(prof, self.cfg)
+        self.assertGreaterEqual(seed_scored["score"], 43)
+        self.assertTrue(any("depth 0" in r for r in seed_scored["reasons"]))
+
+        # Ambiguity triage can be toggled off explicitly
+        cfg_no_amb = DiscoveryConfig(
+            platform="x",
+            whitelist_keywords=["pytorch", "machine learning"],
+            ambiguous_tokens=["alex"],
+            disambiguation_suffixes=["ia"],
+            min_followers=10,
+            approve_threshold=35,
+            review_threshold=20,
+            enable_ambiguity_triage=False,
+        )
+        direct_approved = score_profile(
+            {
+                "platform": "x",
+                "handle": "alex_ml_note",
+                "display_name": "Alex",
+                "bio": "Using pytorch daily",
+                "followers": 500,
+                "depth": 1,
+            },
+            cfg_no_amb,
+        )
+        self.assertEqual(direct_approved["status"], "approved")
 
 
 if __name__ == "__main__":

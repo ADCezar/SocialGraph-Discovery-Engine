@@ -130,6 +130,61 @@ class TestHttpApi(unittest.TestCase):
         self.assertIn("text/csv", ctype)
         self.assertIn("platform,handle,display_name", csv_raw)
 
+        # Sorting: ambiguous_first and score_asc
+        st, _, amb_raw = self._req(f"/api/runs/{run_id}/profiles?sort=ambiguous_first")
+        self.assertEqual(st, 200)
+        amb_profiles = json.loads(amb_raw)["profiles"]
+        first_non_amb = next((i for i, p in enumerate(amb_profiles) if not p["ambiguity_flags"]), len(amb_profiles))
+        last_amb = max((i for i, p in enumerate(amb_profiles) if p["ambiguity_flags"]), default=-1)
+        if last_amb != -1:
+            self.assertLess(last_amb, first_non_amb)
+
+        st, _, asc_raw = self._req(f"/api/runs/{run_id}/profiles?sort=score_asc")
+        self.assertEqual(st, 200)
+        asc_scores = [p["score"] for p in json.loads(asc_raw)["profiles"]]
+        self.assertEqual(asc_scores, sorted(asc_scores))
+
+        # Bulk review endpoint (min_score=40 then remaining)
+        st, _, bulk_hi = self._req(
+            f"/api/runs/{run_id}/review/bulk",
+            method="POST",
+            body={"decision": "approved", "source_status": "review", "min_score": 40},
+        )
+        self.assertEqual(st, 200)
+        self.assertIn("updated_count", json.loads(bulk_hi))
+
+        st, _, bulk_all = self._req(
+            f"/api/runs/{run_id}/review/bulk",
+            method="POST",
+            body={"decision": "approved", "source_status": "review"},
+        )
+        self.assertEqual(st, 200)
+        self.assertEqual(json.loads(bulk_all)["run"]["review_count"], 0)
+
+        # Re-score endpoint with zero additional API calls and clear_overrides=True
+        st, _, rescore_raw = self._req(
+            f"/api/runs/{run_id}/rescore",
+            method="POST",
+            body={
+                "clear_overrides": True,
+                "config": {
+                    "platform": "youtube",
+                    "mode": "demo",
+                    "preset_id": "ai-ml",
+                    "whitelist_keywords": preset["whitelist_keywords"],
+                    "blacklist_keywords": preset["blacklist_keywords"],
+                    "target_domains": preset["target_domains"],
+                    "approve_threshold": 30,
+                    "review_threshold": 15,
+                    "enable_ambiguity_triage": False,
+                },
+            },
+        )
+        self.assertEqual(st, 200)
+        rescored = json.loads(rescore_raw)
+        self.assertEqual(rescored["rescored_count"], len(profiles))
+        self.assertGreater(rescored["run"]["approved_count"], 0)
+
         # Dedupe API check
         st, _, ded_raw = self._req(
             "/api/import-dedupe",

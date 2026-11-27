@@ -283,6 +283,43 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             )
             return
 
+        m_bulk_review = re.match(r"^/api/runs/([A-Za-z0-9_-]+)/review/bulk$", path)
+        if m_bulk_review:
+            run_id = m_bulk_review.group(1)
+            decision = str(body.get("decision", "")).lower().strip()
+            source_status = str(body.get("source_status", "review")).lower().strip() or "review"
+            min_score_raw = body.get("min_score")
+            min_score = int(min_score_raw) if min_score_raw not in (None, "") else None
+            search_q = str(body.get("search", ""))
+            try:
+                res = self.ctx.db.bulk_review_profiles(
+                    run_id=run_id,
+                    decision=decision,
+                    source_status=source_status,
+                    min_score=min_score,
+                    search=search_q,
+                )
+            except ValueError as exc:
+                msg = str(exc)
+                code = HTTPStatus.NOT_FOUND if "not found" in msg.lower() else HTTPStatus.BAD_REQUEST
+                self._send_error(code, msg)
+                return
+            self._send_json(HTTPStatus.OK, res)
+            return
+
+        m_rescore = re.match(r"^/api/runs/([A-Za-z0-9_-]+)/rescore$", path)
+        if m_rescore:
+            run_id = m_rescore.group(1)
+            run = self.ctx.db.get_run(run_id)
+            if not run:
+                self._send_error(HTTPStatus.NOT_FOUND, "Run not found.")
+                return
+            cfg = DiscoveryConfig.from_dict(body.get("config") or run["config"])
+            clear_overrides = bool(body.get("clear_overrides", False))
+            res = self.ctx.db.rescore_run_profiles(run_id, cfg, clear_overrides=clear_overrides)
+            self._send_json(HTTPStatus.OK, res)
+            return
+
         m_review = re.match(r"^/api/runs/([A-Za-z0-9_-]+)/profiles/(\d+)/review$", path)
         if m_review:
             run_id, pid_raw = m_review.groups()

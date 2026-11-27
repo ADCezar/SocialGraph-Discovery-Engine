@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 from engine.models import DiscoveryConfig
@@ -172,6 +172,14 @@ def score_profile(profile: Dict[str, Any], config: DiscoveryConfig) -> Dict[str,
     haystack = " ".join([norm_handle, display_name, bio, external_url]).lower()
     url_haystack = f"{external_url} {bio}".lower()
 
+    depth_raw = profile.get("depth")
+    depth: Optional[int] = None
+    if depth_raw is not None and depth_raw != "":
+        if isinstance(depth_raw, (int, float)):
+            depth = int(depth_raw)
+        elif str(depth_raw).lstrip("-").isdigit():
+            depth = int(str(depth_raw))
+
     matched_whitelist = _find_keyword_matches(haystack, cfg.whitelist_keywords)
     matched_blacklist = _find_keyword_matches(haystack, cfg.blacklist_keywords)
     matched_domains = _find_domain_matches(url_haystack, cfg.target_domains)
@@ -183,23 +191,34 @@ def score_profile(profile: Dict[str, Any], config: DiscoveryConfig) -> Dict[str,
     reasons: List[str] = []
 
     if matched_whitelist:
-        wl_points = min(60, len(matched_whitelist) * 18)
+        wl_points = min(66, len(matched_whitelist) * 22)
         score += wl_points
         reasons.append(f"+{wl_points} whitelist matches ({', '.join(matched_whitelist[:4])})")
 
     if matched_domains:
-        score += 20
-        reasons.append(f"+20 target domain ({', '.join(matched_domains[:3])})")
+        score += 15
+        reasons.append(f"+15 target domain ({', '.join(matched_domains[:3])})")
+    elif external_url.startswith(("http://", "https://")):
+        score += 8
+        reasons.append("+8 personal website")
 
     if followers is not None:
         if cfg.min_followers <= followers <= cfg.max_followers:
             score += 15
             reasons.append(f"+15 followers in range ({followers:,})")
         else:
-            score -= 20
+            score -= 10
             reasons.append(
-                f"-20 followers outside [{cfg.min_followers:,}..{cfg.max_followers:,}] ({followers:,})"
+                f"-10 followers outside [{cfg.min_followers:,}..{cfg.max_followers:,}] ({followers:,})"
             )
+
+    if depth is not None:
+        if depth == 0:
+            score += 20
+            reasons.append("+20 explicit seed (depth 0)")
+        elif depth == 1:
+            score += 10
+            reasons.append("+10 direct graph neighbor (depth 1)")
 
     if matched_blacklist:
         bl_penalty = 60 if cfg.hard_reject_blacklist else 35 * len(matched_blacklist)
@@ -212,7 +231,12 @@ def score_profile(profile: Dict[str, Any], config: DiscoveryConfig) -> Dict[str,
     if matched_blacklist and cfg.hard_reject_blacklist:
         status = "rejected"
         reasons.append("Hard-rejected by blacklist keyword")
-    elif ambiguity_flags and len(matched_whitelist) < 2 and score >= cfg.review_threshold:
+    elif (
+        cfg.enable_ambiguity_triage
+        and ambiguity_flags
+        and len(matched_whitelist) < 2
+        and score >= cfg.review_threshold
+    ):
         status = "review"
         reasons.append(
             f"Routed to Needs Review ({'; '.join(ambiguity_flags[:2])}) with <2 confirming whitelist hits"

@@ -62,14 +62,27 @@ class GitHubConnector(BaseConnector):
         blog = str(data.get("blog") or "").strip()
         if blog and not blog.startswith(("http://", "https://")):
             blog = f"https://{blog}"
+        bio_parts: List[str] = []
+        raw_bio = str(data.get("bio") or "").strip()
+        if raw_bio:
+            bio_parts.append(raw_bio)
+        company = str(data.get("company") or "").strip()
+        if company:
+            bio_parts.append(f"Company: {company}")
+        location = str(data.get("location") or "").strip()
+        if location:
+            bio_parts.append(f"Location: {location}")
+        public_repos = data.get("public_repos")
+        if isinstance(public_repos, int) and public_repos > 0:
+            bio_parts.append(f"{public_repos} public repos")
         return {
             "platform": "github",
             "handle": str(data.get("login") or login),
             "display_name": str(data.get("name") or data.get("login") or login),
-            "bio": str(data.get("bio") or ""),
+            "bio": " · ".join(bio_parts),
             "followers": data.get("followers"),
             "following_count": data.get("following"),
-            "external_url": blog or str(data.get("html_url") or ""),
+            "external_url": blog,
             "profile_url": str(data.get("html_url") or f"https://github.com/{login}"),
         }
 
