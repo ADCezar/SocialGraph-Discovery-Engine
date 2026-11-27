@@ -5,10 +5,29 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from engine.scoring import build_profile_url, normalize_handle
+
+
+_IG_RESERVED_PATHS = {
+    "p",
+    "reel",
+    "reels",
+    "explore",
+    "accounts",
+    "stories",
+    "direct",
+    "about",
+    "legal",
+    "developer",
+}
+_IG_HTML_HREF_RE = re.compile(
+    r"""href=["']https?://(?:www\.)?instagram\.com/(?:_u/)?([A-Za-z0-9._]+)/?(?:\?[^"']*)?["']""",
+    re.IGNORECASE,
+)
 
 
 def _safe_csv_cell(val: Any) -> str:
@@ -86,61 +105,101 @@ def _dedupe_rows(rows: List[Dict[str, Any]], platform: str) -> List[Dict[str, An
     return list(seen.values())
 
 
+def _extract_json_rows(parsed: Any, plat: str) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    if isinstance(parsed, dict):
+        if isinstance(parsed.get("relationships_following"), list):
+            return _parse_ig_entry_list(parsed["relationships_following"], plat)
+        if isinstance(parsed.get("relationships_followers"), list):
+            return _parse_ig_entry_list(parsed["relationships_followers"], plat)
+        for key in ("followers", "following", "profiles", "items", "accounts", "data"):
+            if isinstance(parsed.get(key), list):
+                parsed = parsed[key]
+                break
+    if isinstance(parsed, list):
+        if parsed and isinstance(parsed[0], dict) and ("string_list_data" in parsed[0] or "title" in parsed[0]):
+            return _parse_ig_entry_list(parsed, plat)
+        for item in parsed:
+            if isinstance(item, str):
+                norm = normalize_handle(item, plat)
+                if norm:
+                    rows.append(
+                        {
+                            "platform": plat,
+                            "handle": item.lstrip("@"),
+                            "normalized_handle": norm,
+                            "profile_url": build_profile_url(plat, norm),
+                            "timestamp": None,
+                        }
+                    )
+            elif isinstance(item, dict):
+                raw_h = _pick_handle(item)
+                norm = normalize_handle(raw_h, plat)
+                if norm:
+                    rows.append(
+                        {
+                            "platform": str(item.get("platform") or plat).lower(),
+                            "handle": raw_h.lstrip("@") or norm,
+                            "normalized_handle": norm,
+                            "profile_url": build_profile_url(plat, norm, str(item.get("profile_url") or "")),
+                            "timestamp": item.get("timestamp"),
+                        }
+                    )
+    return rows
+
+
 def parse_handle_list(
     content: str, fmt: str = "auto", default_platform: str = "instagram"
 ) -> List[Dict[str, Any]]:
-    """Parse Instagram followers_1.json/following.json, CSV exports, JSON arrays, or newline handle lists."""
+    """Parse Instagram JSON/HTML archives (single or concatenated multi-file), CSV exports, or handle lists."""
     text = str(content or "").strip()
     if not text:
         return []
     plat = str(default_platform or "instagram").lower().strip()
     detected = fmt.lower().strip()
+
+    # Handle Instagram / social HTML exports cleanly
+    if detected == "html" or (detected == "auto" and (text.startswith("<") or ("href=" in text and "instagram.com/" in text))):
+        rows: List[Dict[str, Any]] = []
+        for match in _IG_HTML_HREF_RE.finditer(text):
+            raw_seg = match.group(1).strip()
+            norm = normalize_handle(raw_seg, plat)
+            if norm and norm not in _IG_RESERVED_PATHS:
+                rows.append(
+                    {
+                        "platform": plat,
+                        "handle": raw_seg.lstrip("@") or norm,
+                        "normalized_handle": norm,
+                        "profile_url": build_profile_url(plat, norm),
+                        "timestamp": None,
+                    }
+                )
+        if rows:
+            return _dedupe_rows(rows, plat)
+
     if detected == "auto":
         detected = "json" if text.startswith(("{", "[")) else "text"
 
-    rows: List[Dict[str, Any]] = []
+    rows = []
     if detected == "json":
-        parsed = json.loads(text)
-        if isinstance(parsed, dict):
-            if isinstance(parsed.get("relationships_following"), list):
-                return _dedupe_rows(_parse_ig_entry_list(parsed["relationships_following"], plat), plat)
-            if isinstance(parsed.get("relationships_followers"), list):
-                return _dedupe_rows(_parse_ig_entry_list(parsed["relationships_followers"], plat), plat)
-            for key in ("followers", "following", "profiles", "items", "accounts", "data"):
-                if isinstance(parsed.get(key), list):
-                    parsed = parsed[key]
+        try:
+            chunks = [json.loads(text)]
+        except json.JSONDecodeError:
+            decoder = json.JSONDecoder()
+            chunks = []
+            idx = 0
+            length = len(text)
+            while idx < length:
+                while idx < length and text[idx].isspace():
+                    idx += 1
+                if idx >= length:
                     break
-        if isinstance(parsed, list):
-            if parsed and isinstance(parsed[0], dict) and ("string_list_data" in parsed[0] or "title" in parsed[0]):
-                return _dedupe_rows(_parse_ig_entry_list(parsed, plat), plat)
-            for item in parsed:
-                if isinstance(item, str):
-                    norm = normalize_handle(item, plat)
-                    if norm:
-                        rows.append(
-                            {
-                                "platform": plat,
-                                "handle": item.lstrip("@"),
-                                "normalized_handle": norm,
-                                "profile_url": build_profile_url(plat, norm),
-                                "timestamp": None,
-                            }
-                        )
-                elif isinstance(item, dict):
-                    raw_h = _pick_handle(item)
-                    norm = normalize_handle(raw_h, plat)
-                    if norm:
-                        rows.append(
-                            {
-                                "platform": str(item.get("platform") or plat).lower(),
-                                "handle": raw_h.lstrip("@") or norm,
-                                "normalized_handle": norm,
-                                "profile_url": build_profile_url(plat, norm, str(item.get("profile_url") or "")),
-                                "timestamp": item.get("timestamp"),
-                            }
-                        )
-            return _dedupe_rows(rows, plat)
-        return []
+                obj, next_idx = decoder.raw_decode(text, idx)
+                chunks.append(obj)
+                idx = next_idx
+        for chunk in chunks:
+            rows.extend(_extract_json_rows(chunk, plat))
+        return _dedupe_rows(rows, plat)
 
     # Try CSV with recognized header row first; fallback to plain line-by-line handles
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -151,17 +210,21 @@ def parse_handle_list(
         for raw_row in reader:
             raw_h = _pick_handle(raw_row)
             norm = normalize_handle(raw_h, plat)
-            if norm:
-                row_plat = str(raw_row.get("platform") or plat).strip().lower()
-                rows.append(
-                    {
-                        "platform": row_plat,
-                        "handle": raw_h.lstrip("@") or norm,
-                        "normalized_handle": norm,
-                        "profile_url": build_profile_url(row_plat, norm, str(raw_row.get("profile_url") or "")),
-                        "timestamp": None,
-                    }
-                )
+            if not norm:
+                continue
+            vals_lower = {str(v or "").strip().lower() for k, v in raw_row.items() if k and str(v or "").strip()}
+            if norm in known_headers and vals_lower <= known_headers:
+                continue
+            row_plat = str(raw_row.get("platform") or plat).strip().lower()
+            rows.append(
+                {
+                    "platform": row_plat,
+                    "handle": raw_h.lstrip("@") or norm,
+                    "normalized_handle": norm,
+                    "profile_url": build_profile_url(row_plat, norm, str(raw_row.get("profile_url") or "")),
+                    "timestamp": None,
+                }
+            )
         return _dedupe_rows(rows, plat)
 
     for ln in lines:

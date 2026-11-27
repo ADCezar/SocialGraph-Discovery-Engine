@@ -260,6 +260,96 @@ class TestHttpApi(unittest.TestCase):
         st, _, _ = self._req(f"/api/audit/snapshots/{snap_id}", method="DELETE")
         self.assertEqual(st, 200)
 
+    def test_hub_influence_master_export_custom_presets_and_run_delete(self) -> None:
+        preset = get_preset("ai-ml")
+        # 1) Create custom preset -> visible in /api/meta -> delete it
+        st, _, cp_raw = self._req(
+            "/api/presets/custom",
+            method="POST",
+            body={
+                "name": "My Robotics Niche",
+                "search_query": "robotics ros2",
+                "seeds": {"x": ["karpathy_lab"]},
+                "whitelist_keywords": ["robotics", "ros2"],
+                "blacklist_keywords": ["spam"],
+                "target_domains": ["github.com"],
+            },
+        )
+        self.assertEqual(st, 201)
+        cp = json.loads(cp_raw)["preset"]
+        self.assertTrue(cp["is_custom"])
+
+        st, _, meta_raw = self._req("/api/meta")
+        self.assertTrue(any(p["id"] == cp["id"] for p in json.loads(meta_raw)["presets"]))
+
+        st, _, _ = self._req(f"/api/presets/custom/{cp['id']}", method="DELETE")
+        self.assertEqual(st, 200)
+
+        # 2) Run two demo discoveries -> check hub_desc sort + cross-run master deduplication + delete
+        run_ids = []
+        for idx in range(2):
+            _, _, r_raw = self._req(
+                "/api/runs",
+                method="POST",
+                body={
+                    "auto_start": True,
+                    "config": {
+                        "platform": "x",
+                        "mode": "demo",
+                        "preset_id": "ai-ml",
+                        "seed_handles": preset["seeds"]["x"][:2],
+                        "whitelist_keywords": preset["whitelist_keywords"],
+                        "blacklist_keywords": preset["blacklist_keywords"],
+                        "target_domains": preset["target_domains"],
+                        "workers": 2,
+                        "interval_min": 0.05,
+                        "interval_max": 0.08,
+                        "max_depth": 2,
+                        "max_profiles": 12,
+                    },
+                },
+            )
+            rid = json.loads(r_raw)["run"]["id"]
+            run_ids.append(rid)
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                _, _, check = self._req(f"/api/runs/{rid}")
+                if json.loads(check)["run"]["status"] == "completed":
+                    break
+                time.sleep(0.08)
+
+        # Verify hub_desc ordering + in_degree populated
+        st, _, hub_raw = self._req(f"/api/runs/{run_ids[0]}/profiles?sort=hub_desc")
+        self.assertEqual(st, 200)
+        hub_list = json.loads(hub_raw)["profiles"]
+        hub_degs = [p["in_degree"] for p in hub_list]
+        self.assertEqual(hub_degs, sorted(hub_degs, reverse=True))
+        self.assertGreater(max(hub_degs), 0)
+
+        # Cross-run master aggregation must deduplicate overlapping profiles across run_ids[0] and run_ids[1]
+        st, _, master_raw = self._req("/api/runs/master?status=approved")
+        self.assertEqual(st, 200)
+        master = json.loads(master_raw)
+        self.assertGreater(master["duplicates_merged"], 0)
+        self.assertGreater(master["unique_count"], 0)
+
+        st, ctype, master_csv = self._req("/api/runs/master?status=approved&format=csv")
+        self.assertEqual(st, 200)
+        self.assertIn("text/csv", ctype)
+        self.assertIn("platform,handle,display_name", master_csv)
+
+        # Delete single run then delete all runs
+        st, _, _ = self._req(f"/api/runs/{run_ids[0]}", method="DELETE")
+        self.assertEqual(st, 200)
+        with self.assertRaises(HTTPError) as nf:
+            urlopen(f"{self.base}/api/runs/{run_ids[0]}", timeout=3)
+        self.assertEqual(nf.exception.code, 404)
+        nf.exception.close()
+
+        st, _, del_all_raw = self._req("/api/runs", method="DELETE")
+        self.assertEqual(st, 200)
+        self.assertGreaterEqual(json.loads(del_all_raw)["deleted_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

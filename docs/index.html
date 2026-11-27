@@ -108,9 +108,13 @@
                             <span class="status-text">IDLE</span>
                         </span>
                         <span id="missionSummary" class="mission-summary mono">AI &amp; ML · 3 workers · depth 2 · max 35</span>
-                        <select id="runHistorySelect" class="run-history-select" aria-label="Run History">
-                            <option value="">Current / New Run</option>
-                        </select>
+                        <div class="run-history-group">
+                            <select id="runHistorySelect" class="run-history-select" aria-label="Run History">
+                                <option value="">Current / New Run</option>
+                            </select>
+                            <button type="button" id="deleteRunBtn" class="btn btn-danger-outline btn-sm" disabled title="Delete selected run">Delete</button>
+                            <button type="button" id="deleteAllRunsBtn" class="btn btn-ghost btn-sm" disabled title="Delete all saved runs">Clear All</button>
+                        </div>
                     </div>
 
                     <div class="mission-actions">
@@ -218,6 +222,7 @@
                             <option value="score_desc">Sort: Score &darr;</option>
                             <option value="score_asc">Sort: Score &uarr;</option>
                             <option value="followers_desc">Sort: Followers &darr;</option>
+                            <option value="hub_desc">Sort: Hub Influence &darr;</option>
                             <option value="ambiguous_first">Sort: Ambiguous First</option>
                             <option value="depth_asc">Sort: BFS Depth &uarr;</option>
                             <option value="recent">Sort: Most Recent</option>
@@ -225,6 +230,11 @@
                         <button type="button" id="rescoreFromProfilesBtn" class="btn btn-outline">Re-score Run</button>
                         <button type="button" id="exportCsvBtn" class="btn btn-outline">Export CSV</button>
                         <button type="button" id="exportJsonBtn" class="btn btn-ghost">Export JSON</button>
+                        <div class="master-export-group">
+                            <span id="masterCountBadge" class="mission-summary mono">Master: 0</span>
+                            <button type="button" id="exportMasterCsvBtn" class="btn btn-outline btn-sm" disabled>Master CSV</button>
+                            <button type="button" id="exportMasterJsonBtn" class="btn btn-ghost btn-sm" disabled>Master JSON</button>
+                        </div>
                     </div>
 
                     <div class="surface table-surface">
@@ -249,8 +259,9 @@
 
                 <!-- View 3: Triage Queue -->
                 <section class="tab-panel" id="tab-review">
-                    <div class="callout">
-                        Borderline profiles and accounts matching ambiguous tokens or base+suffix variants (&lt;2 confirming whitelist signals) are isolated here for analyst review.
+                    <div class="callout triage-callout">
+                        <span>Borderline profiles and accounts matching ambiguous tokens or base+suffix variants (&lt;2 confirming whitelist signals) are isolated here for analyst review.</span>
+                        <span class="kbd-hint mono">Keys: <kbd>J</kbd>/<kbd>K</kbd> Move · <kbd>A</kbd> Approve · <kbd>R</kbd> Reject · <kbd>O</kbd> Open</span>
                     </div>
                     <div class="toolbar">
                         <input type="text" id="reviewSearchInput" class="search-input" placeholder="Search triage @handle, name, or bio...">
@@ -258,6 +269,7 @@
                             <option value="score_desc">Sort: Score &darr;</option>
                             <option value="score_asc">Sort: Score &uarr;</option>
                             <option value="followers_desc">Sort: Followers &darr;</option>
+                            <option value="hub_desc">Sort: Hub Influence &darr;</option>
                             <option value="ambiguous_first">Sort: Ambiguous First</option>
                             <option value="depth_asc">Sort: BFS Depth &uarr;</option>
                         </select>
@@ -285,6 +297,7 @@
                         <div id="graphTooltip" class="graph-tooltip hidden"></div>
                         <div class="graph-legend">
                             <span><i class="dot-inline dot-blue"></i>Seed</span>
+                            <span><i class="dot-inline dot-cyan"></i>Hub (&ge;2)</span>
                             <span><i class="dot-inline dot-green"></i>Approved</span>
                             <span><i class="dot-inline dot-amber"></i>Review</span>
                             <span><i class="dot-inline dot-red"></i>Rejected</span>
@@ -308,17 +321,17 @@
                         <div class="audit-inputs-grid">
                             <div class="field">
                                 <div class="label-inline">
-                                    <label for="auditFollowersText">Followers (<code>followers_1.json</code>, CSV, or handles)</label>
-                                    <input type="file" id="auditFollowersFile" accept=".json,.csv,.txt" class="file-mini">
+                                    <label for="auditFollowersText">Followers (multi-JSON / HTML / CSV / handles)</label>
+                                    <input type="file" id="auditFollowersFile" accept=".json,.html,.htm,.csv,.txt" multiple class="file-mini">
                                 </div>
-                                <textarea id="auditFollowersText" rows="5" placeholder='Paste followers_1.json or @handles one per line...'></textarea>
+                                <textarea id="auditFollowersText" rows="5" placeholder='Paste or upload followers_1.json (+ followers_2.json), HTML, or @handles...'></textarea>
                             </div>
                             <div class="field">
                                 <div class="label-inline">
-                                    <label for="auditFollowingText">Following (<code>following.json</code>, CSV, or handles)</label>
-                                    <input type="file" id="auditFollowingFile" accept=".json,.csv,.txt" class="file-mini">
+                                    <label for="auditFollowingText">Following (<code>following.json</code> / HTML / CSV / handles)</label>
+                                    <input type="file" id="auditFollowingFile" accept=".json,.html,.htm,.csv,.txt" multiple class="file-mini">
                                 </div>
-                                <textarea id="auditFollowingText" rows="5" placeholder='Paste following.json or @handles one per line...'></textarea>
+                                <textarea id="auditFollowingText" rows="5" placeholder='Paste or upload following.json, HTML, or @handles...'></textarea>
                             </div>
                         </div>
 
@@ -397,6 +410,14 @@
                             <button type="button" class="seg-btn" data-audit-cat="recent_unfollowers">Unfollowers Diff <span id="auditCatUnf">0</span></button>
                         </div>
                         <input type="text" id="auditSearchInput" class="search-input" placeholder="Filter audit accounts...">
+                        <select id="auditTagFilter">
+                            <option value="">Filter: All Accounts</option>
+                            <option value="untagged">Untagged Only</option>
+                            <option value="keep">Tagged: Keep</option>
+                            <option value="mute">Tagged: Mute</option>
+                            <option value="gt90">Followed &gt; 90d ago</option>
+                            <option value="gt365">Followed &gt; 365d ago</option>
+                        </select>
                         <button type="button" id="saveAuditSnapshotBtn" class="btn btn-outline" disabled>Save Snapshot</button>
                         <button type="button" id="auditExportCsvBtn" class="btn btn-outline" disabled>Export CSV</button>
                         <button type="button" id="auditExportJsonBtn" class="btn btn-ghost" disabled>Export JSON</button>
@@ -565,6 +586,13 @@
                 <div class="field">
                     <label for="presetSelect">Niche Preset</label>
                     <select id="presetSelect"></select>
+                    <div class="preset-actions">
+                        <button type="button" id="savePresetBtn" class="btn btn-outline btn-sm">Save Preset</button>
+                        <button type="button" id="deletePresetBtn" class="btn btn-danger-outline btn-sm" disabled>Delete</button>
+                        <button type="button" id="exportPresetBtn" class="btn btn-ghost btn-sm">Export JSON</button>
+                        <button type="button" id="importPresetBtn" class="btn btn-ghost btn-sm">Import JSON</button>
+                        <input type="file" id="importPresetFile" accept=".json" class="hidden">
+                    </div>
                 </div>
                 <div class="field">
                     <label for="seedHandlesInput">Seed Handles (comma-separated)</label>

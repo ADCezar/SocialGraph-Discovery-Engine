@@ -116,6 +116,13 @@ class DiscoveryDatabase:
                     following_json TEXT NOT NULL,
                     created_at REAL NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS custom_presets (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    preset_json TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
                 """
             )
             self._conn.commit()
@@ -170,6 +177,20 @@ class DiscoveryDatabase:
                 (status, error_message, time.time(), run_id),
             )
             self._conn.commit()
+
+    def delete_run(self, run_id: str) -> bool:
+        """Delete a single run and all cascaded profiles, edges, frontier items, and logs."""
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM runs WHERE id = ?", (run_id,))
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def delete_all_runs(self) -> int:
+        """Delete all discovery runs and cascaded artifacts cleanly."""
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM runs")
+            self._conn.commit()
+            return int(cur.rowcount)
 
     def enqueue_frontier(
         self, run_id: str, handle: str, normalized_handle: str, depth: int, discovered_from: str = ""
@@ -529,27 +550,153 @@ class DiscoveryDatabase:
         sort: str = "score_desc",
     ) -> List[Dict[str, Any]]:
         with self._lock:
-            query = "SELECT * FROM profiles WHERE run_id = ?"
-            params: List[Any] = [run_id]
+            query = """
+                SELECT p.*, COALESCE(deg.in_degree, 0) AS in_degree
+                FROM profiles p
+                LEFT JOIN (
+                    SELECT target_handle, COUNT(DISTINCT source_handle) AS in_degree
+                    FROM edges
+                    WHERE run_id = ?
+                    GROUP BY target_handle
+                ) deg ON deg.target_handle = p.normalized_handle
+                WHERE p.run_id = ?
+            """
+            params: List[Any] = [run_id, run_id]
             if status in ("approved", "review", "rejected"):
-                query += " AND COALESCE(review_override, status) = ?"
+                query += " AND COALESCE(p.review_override, p.status) = ?"
                 params.append(status)
             if search.strip():
                 like = f"%{search.strip().lower()}%"
-                query += " AND (LOWER(handle) LIKE ? OR LOWER(display_name) LIKE ? OR LOWER(bio) LIKE ?)"
+                query += " AND (LOWER(p.handle) LIKE ? OR LOWER(p.display_name) LIKE ? OR LOWER(p.bio) LIKE ?)"
                 params.extend([like, like, like])
 
             order_clause = {
-                "score_desc": "score DESC, COALESCE(followers, 0) DESC",
-                "score_asc": "score ASC, COALESCE(followers, 0) ASC",
-                "followers_desc": "COALESCE(followers, 0) DESC, score DESC",
-                "ambiguous_first": "(CASE WHEN ambiguity_flags_json != '[]' THEN 0 ELSE 1 END) ASC, score DESC, COALESCE(followers, 0) DESC",
-                "depth_asc": "depth ASC, score DESC",
-                "recent": "id DESC",
-            }.get(sort, "score DESC, COALESCE(followers, 0) DESC")
+                "score_desc": "p.score DESC, COALESCE(p.followers, 0) DESC",
+                "score_asc": "p.score ASC, COALESCE(p.followers, 0) ASC",
+                "followers_desc": "COALESCE(p.followers, 0) DESC, p.score DESC",
+                "hub_desc": "COALESCE(deg.in_degree, 0) DESC, p.score DESC, COALESCE(p.followers, 0) DESC",
+                "ambiguous_first": "(CASE WHEN p.ambiguity_flags_json != '[]' THEN 0 ELSE 1 END) ASC, p.score DESC, COALESCE(p.followers, 0) DESC",
+                "depth_asc": "p.depth ASC, p.score DESC",
+                "recent": "p.id DESC",
+            }.get(sort, "p.score DESC, COALESCE(p.followers, 0) DESC")
 
             rows = self._conn.execute(f"{query} ORDER BY {order_clause}", params).fetchall()
-            return [self._row_to_profile(r) for r in rows]
+            out: List[Dict[str, Any]] = []
+            for r in rows:
+                d = self._row_to_profile(r)
+                d["in_degree"] = int(d.get("in_degree") or 0)
+                out.append(d)
+            return out
+
+    def list_master_profiles(self, status: str = "approved", platform: str = "") -> Dict[str, Any]:
+        """Aggregate and deduplicate entities across all saved runs into a master dataset."""
+        with self._lock:
+            runs_cnt_row = self._conn.execute("SELECT COUNT(*) AS cnt FROM runs").fetchone()
+            runs_scanned = int(runs_cnt_row["cnt"]) if runs_cnt_row else 0
+            query = """
+                SELECT p.*, COALESCE(deg.in_degree, 0) AS in_degree
+                FROM profiles p
+                LEFT JOIN (
+                    SELECT run_id, target_handle, COUNT(DISTINCT source_handle) AS in_degree
+                    FROM edges
+                    GROUP BY run_id, target_handle
+                ) deg ON deg.run_id = p.run_id AND deg.target_handle = p.normalized_handle
+                WHERE 1=1
+            """
+            params: List[Any] = []
+            if status in ("approved", "review", "rejected"):
+                query += " AND COALESCE(p.review_override, p.status) = ?"
+                params.append(status)
+            if platform.strip():
+                query += " AND LOWER(p.platform) = ?"
+                params.append(platform.strip().lower())
+            query += " ORDER BY p.score DESC, COALESCE(p.followers, 0) DESC, p.id DESC"
+
+            rows = self._conn.execute(query, params).fetchall()
+            deduped: Dict[Tuple[str, str], Dict[str, Any]] = {}
+            seen_runs: Dict[Tuple[str, str], set] = {}
+            for r in rows:
+                p = self._row_to_profile(r)
+                in_deg = int(p.get("in_degree") or 0)
+                key = (p["platform"], p["normalized_handle"])
+                if key not in deduped:
+                    p["in_degree"] = in_deg
+                    p["max_in_degree"] = in_deg
+                    deduped[key] = p
+                    seen_runs[key] = {p["run_id"]}
+                else:
+                    seen_runs[key].add(p["run_id"])
+                    if in_deg > deduped[key].get("max_in_degree", 0):
+                        deduped[key]["max_in_degree"] = in_deg
+                        deduped[key]["in_degree"] = in_deg
+
+            master_list: List[Dict[str, Any]] = []
+            for key, item in deduped.items():
+                item["seen_in_runs"] = len(seen_runs[key])
+                master_list.append(item)
+
+            return {
+                "runs_scanned": runs_scanned,
+                "total_rows": len(rows),
+                "unique_count": len(master_list),
+                "duplicates_merged": max(0, len(rows) - len(master_list)),
+                "profiles": master_list,
+            }
+
+    def list_custom_presets(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, name, preset_json, created_at FROM custom_presets ORDER BY created_at DESC"
+            ).fetchall()
+            result: List[Dict[str, Any]] = []
+            for r in rows:
+                data = json.loads(r["preset_json"])
+                data["id"] = r["id"]
+                data["name"] = r["name"]
+                data["is_custom"] = True
+                result.append(data)
+            return result
+
+    def save_custom_preset(self, preset_dict: Dict[str, Any]) -> Dict[str, Any]:
+        name = str(preset_dict.get("name") or "").strip()[:80]
+        if not name:
+            raise ValueError("Preset name is required.")
+        raw_id = str(preset_dict.get("id") or "").strip()
+        if raw_id and raw_id.startswith("custom_"):
+            preset_id = "".join(ch for ch in raw_id if ch.isalnum() or ch in ("-", "_"))[:40]
+        else:
+            slug = "".join(ch if ch.isalnum() else "-" for ch in name.lower()).strip("-")[:20] or "preset"
+            preset_id = f"custom_{slug}_{uuid.uuid4().hex[:6]}"
+        payload = {
+            "id": preset_id,
+            "name": name,
+            "description": str(preset_dict.get("description") or "User custom discovery preset").strip(),
+            "search_query": str(preset_dict.get("search_query") or "").strip(),
+            "seeds": preset_dict.get("seeds") if isinstance(preset_dict.get("seeds"), dict) else {},
+            "whitelist_keywords": list(preset_dict.get("whitelist_keywords") or []),
+            "blacklist_keywords": list(preset_dict.get("blacklist_keywords") or []),
+            "target_domains": list(preset_dict.get("target_domains") or []),
+            "ambiguous_tokens": list(preset_dict.get("ambiguous_tokens") or []),
+            "disambiguation_suffixes": list(preset_dict.get("disambiguation_suffixes") or []),
+            "is_custom": True,
+        }
+        now = time.time()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO custom_presets (id, name, preset_json, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (preset_id, name, json.dumps(payload), now),
+            )
+            self._conn.commit()
+        return payload
+
+    def delete_custom_preset(self, preset_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM custom_presets WHERE id = ?", (preset_id,))
+            self._conn.commit()
+            return cur.rowcount > 0
 
     def get_graph(self, run_id: str) -> Dict[str, Any]:
         with self._lock:
@@ -566,6 +713,7 @@ class DiscoveryDatabase:
                     "score": p["score"],
                     "followers": p["followers"],
                     "depth": p["depth"],
+                    "in_degree": int(p.get("in_degree") or 0),
                     "platform": p["platform"],
                     "profile_url": p["profile_url"],
                 }

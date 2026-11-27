@@ -18,6 +18,8 @@
         currentRunId: null,
         pollTimer: null,
         profiles: [],
+        reviewProfiles: [],
+        triageFocusIdx: 0,
         credentials: [],
         dedupeResult: null,
         auditMode: 'export',
@@ -42,6 +44,8 @@
         railSummary: $('railConfigSummary'),
         missionSummary: $('missionSummary'),
         runHistorySelect: $('runHistorySelect'),
+        deleteRunBtn: $('deleteRunBtn'),
+        deleteAllRunsBtn: $('deleteAllRunsBtn'),
         statusBadge: $('runStatusBadge'),
         platformPills: $('platformPills'),
         platformHint: $('platformHint'),
@@ -58,6 +62,11 @@
         drawerRescoreBtn: $('drawerRescoreBtn'),
         drawerStartBtn: $('drawerStartBtn'),
         presetSelect: $('presetSelect'),
+        savePresetBtn: $('savePresetBtn'),
+        deletePresetBtn: $('deletePresetBtn'),
+        exportPresetBtn: $('exportPresetBtn'),
+        importPresetBtn: $('importPresetBtn'),
+        importPresetFile: $('importPresetFile'),
         seedInput: $('seedHandlesInput'),
         queryInput: $('searchQueryInput'),
         wlInput: $('whitelistInput'),
@@ -100,6 +109,9 @@
         rescoreFromProfilesBtn: $('rescoreFromProfilesBtn'),
         exportCsvBtn: $('exportCsvBtn'),
         exportJsonBtn: $('exportJsonBtn'),
+        masterCountBadge: $('masterCountBadge'),
+        exportMasterCsvBtn: $('exportMasterCsvBtn'),
+        exportMasterJsonBtn: $('exportMasterJsonBtn'),
         profilesBody: $('profilesTableBody'),
         reviewSearchInput: $('reviewSearchInput'),
         reviewSortSelect: $('reviewSortSelect'),
@@ -142,6 +154,7 @@
         auditCatMutuals: $('auditCatMutuals'),
         auditCatUnf: $('auditCatUnf'),
         auditSearchInput: $('auditSearchInput'),
+        auditTagFilter: $('auditTagFilter'),
         saveAuditSnapshotBtn: $('saveAuditSnapshotBtn'),
         auditExportCsvBtn: $('auditExportCsvBtn'),
         auditExportJsonBtn: $('auditExportJsonBtn'),
@@ -268,6 +281,23 @@
         updateRailSummary();
     }
 
+    function renderPresetOptions(selectedId = appState.presetId) {
+        els.presetSelect.innerHTML = appState.meta.presets
+            .map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${p.is_custom ? ' ★' : ''}</option>`)
+            .join('');
+        const target = appState.meta.presets.some(p => p.id === selectedId)
+            ? selectedId
+            : (appState.meta.presets[0]?.id || 'ai-ml');
+        els.presetSelect.value = target;
+        appState.presetId = target;
+        updatePresetActionState();
+    }
+
+    function updatePresetActionState() {
+        const cur = appState.meta.presets.find(p => p.id === appState.presetId);
+        if (els.deletePresetBtn) els.deletePresetBtn.disabled = !(cur && cur.is_custom);
+    }
+
     function applyPresetToForm(presetId) {
         appState.presetId = presetId;
         const preset = appState.meta.presets.find(p => p.id === presetId) || appState.meta.presets[0];
@@ -280,6 +310,7 @@
         els.domainsInput.value = (preset.target_domains || []).join(', ');
         els.ambiguousInput.value = (preset.ambiguous_tokens || []).join(', ');
         els.suffixesInput.value = (preset.disambiguation_suffixes || []).join(', ');
+        updatePresetActionState();
         updateRailSummary();
     }
 
@@ -368,10 +399,11 @@
         els.pauseBtn.disabled = !(running || paused);
         els.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
         els.stopBtn.disabled = !(running || paused);
-        const hasRun = Boolean(appState.currentRunId);
-        if (els.rescoreFromProfilesBtn) els.rescoreFromProfilesBtn.disabled = !hasRun;
-        if (els.rescoreFromReviewBtn) els.rescoreFromReviewBtn.disabled = !hasRun;
-        if (els.drawerRescoreBtn) els.drawerRescoreBtn.disabled = !hasRun;
+        const hasRun = Boolean(appState.currentRunId || els.runHistorySelect?.value);
+        if (els.rescoreFromProfilesBtn) els.rescoreFromProfilesBtn.disabled = !appState.currentRunId;
+        if (els.rescoreFromReviewBtn) els.rescoreFromReviewBtn.disabled = !appState.currentRunId;
+        if (els.drawerRescoreBtn) els.drawerRescoreBtn.disabled = !appState.currentRunId;
+        if (els.deleteRunBtn) els.deleteRunBtn.disabled = !hasRun;
     }
 
     async function refreshRunHistory() {
@@ -388,10 +420,76 @@
         }
         const cur = appState.currentRunId || '';
         els.runHistorySelect.innerHTML = '<option value="">Current / New Run</option>' + runs.map(r => {
-            const label = `${r.id} · ${String(r.platform || '').toUpperCase()} (${r.mode}) · ${r.unique_profiles} [${r.status}]`;
+            const label = `${String(r.id).slice(0, 8)} · ${String(r.platform || '').toUpperCase()} (${r.mode}) · ${r.unique_profiles}`;
             return `<option value="${escapeHtml(r.id)}">${escapeHtml(label)}</option>`;
         }).join('');
         els.runHistorySelect.value = runs.some(r => r.id === cur) ? cur : '';
+        if (els.deleteRunBtn) els.deleteRunBtn.disabled = !appState.currentRunId;
+        if (els.deleteAllRunsBtn) els.deleteAllRunsBtn.disabled = runs.length === 0;
+        await refreshMasterCount();
+    }
+
+    async function refreshMasterCount() {
+        let count = 0;
+        try {
+            if (appState.backendOnline) {
+                const res = await apiJson('/api/runs/master?status=approved');
+                count = res.unique_count || 0;
+            } else {
+                count = window.SocialGraphDemoEngine.getMasterProfiles('approved', '').unique_count || 0;
+            }
+        } catch {
+            count = 0;
+        }
+        if (els.masterCountBadge) els.masterCountBadge.textContent = `Master: ${count}`;
+        if (els.exportMasterCsvBtn) els.exportMasterCsvBtn.disabled = count === 0;
+        if (els.exportMasterJsonBtn) els.exportMasterJsonBtn.disabled = count === 0;
+    }
+
+    async function handleDeleteRun() {
+        const targetId = els.runHistorySelect.value || appState.currentRunId;
+        if (!targetId) return;
+        if (!window.confirm(`Delete saved run ${targetId} and its indexed profiles?`)) return;
+        if (appState.pollTimer) {
+            clearInterval(appState.pollTimer);
+            appState.pollTimer = null;
+        }
+        if (appState.backendOnline) {
+            await apiJson(`/api/runs/${targetId}`, { method: 'DELETE' });
+        } else {
+            window.SocialGraphDemoEngine.deleteRun(targetId);
+        }
+        if (appState.currentRunId === targetId) {
+            appState.currentRunId = null;
+            await handleNewSearch();
+        } else {
+            await refreshRunHistory();
+        }
+    }
+
+    async function handleDeleteAllRuns() {
+        if (!window.confirm('Delete ALL saved discovery runs, profiles, and graphs?')) return;
+        if (appState.pollTimer) {
+            clearInterval(appState.pollTimer);
+            appState.pollTimer = null;
+        }
+        if (appState.backendOnline) {
+            await apiJson('/api/runs', { method: 'DELETE' });
+        } else {
+            window.SocialGraphDemoEngine.deleteAllRuns();
+        }
+        appState.currentRunId = null;
+        await handleNewSearch();
+    }
+
+    async function handleMasterExport(fmt) {
+        if (appState.backendOnline) {
+            window.open(`/api/runs/master?status=approved&format=${fmt}`, '_blank');
+        } else {
+            const list = window.SocialGraphDemoEngine.getMasterProfiles('approved', '').profiles;
+            if (fmt === 'json') downloadTextFile('socialgraph_master.json', JSON.stringify(list, null, 2), 'application/json');
+            else downloadTextFile('socialgraph_master.csv', window.SocialGraphDemoEngine.toCsv(list), 'text/csv');
+        }
     }
 
     function renderOverview(run, workers, logs) {
@@ -450,6 +548,7 @@
         }
         els.profilesBody.innerHTML = profiles.map(p => {
             const status = p.effective_status || p.status;
+            const hubBadge = (p.in_degree || 0) >= 2 ? `<span class="signal-pill signal-hub">Hub &times;${p.in_degree}</span>` : '';
             const wlPills = (p.matched_whitelist || []).slice(0, 4).map(k => `<span class="signal-pill">${escapeHtml(k)}</span>`).join('');
             const flagPills = (p.ambiguity_flags || []).map(f => `<span class="signal-pill signal-warn">${escapeHtml(f)}</span>`).join('');
             const blPills = (p.matched_blacklist || []).map(b => `<span class="signal-pill signal-bad">-${escapeHtml(b)}</span>`).join('');
@@ -466,7 +565,7 @@
                         <strong>${p.score}</strong>
                         <div class="score-bar"><span style="width:${p.score}%"></span></div>
                     </td>
-                    <td><div class="pill-list">${wlPills}${flagPills}${blPills}</div></td>
+                    <td><div class="pill-list">${hubBadge}${wlPills}${flagPills}${blPills}</div></td>
                     <td><span class="status-tag status-${status}">${status === 'review' ? 'Triage' : status}</span></td>
                     <td>
                         <div class="table-actions">
@@ -483,8 +582,22 @@
         });
     }
 
+    function focusTriageCard(nextIdx) {
+        const cards = [...els.reviewList.querySelectorAll('.review-card')];
+        if (!cards.length) {
+            appState.triageFocusIdx = 0;
+            return;
+        }
+        const clamped = Math.max(0, Math.min(cards.length - 1, nextIdx));
+        appState.triageFocusIdx = clamped;
+        cards.forEach((c, i) => c.classList.toggle('kbd-focused', i === clamped));
+        cards[clamped]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
     function renderReviewQueue(profiles) {
         const pending = profiles.filter(p => (p.effective_status || p.status) === 'review');
+        appState.reviewProfiles = pending;
+        appState.triageFocusIdx = Math.min(appState.triageFocusIdx, Math.max(0, pending.length - 1));
         const highCount = pending.filter(p => Number(p.score) >= 40).length;
         els.approveAllReviewBtn.textContent = `Approve All (${pending.length})`;
         els.approveAllReviewBtn.disabled = pending.length === 0;
@@ -496,11 +609,12 @@
             els.reviewList.innerHTML = '<p class="empty-msg">Triage queue is clear.</p>';
             return;
         }
-        els.reviewList.innerHTML = pending.map(p => {
+        els.reviewList.innerHTML = pending.map((p, idx) => {
+            const hub = (p.in_degree || 0) >= 2 ? `<span class="signal-pill signal-hub">Hub &times;${p.in_degree}</span>` : '';
             const flags = (p.ambiguity_flags || []).map(f => `<span class="signal-pill signal-warn">${escapeHtml(f)}</span>`).join('');
             const wl = (p.matched_whitelist || []).map(k => `<span class="signal-pill">+${escapeHtml(k)}</span>`).join('');
             return `
-                <article class="review-card" data-pid="${p.id}">
+                <article class="review-card${idx === appState.triageFocusIdx ? ' kbd-focused' : ''}" data-pid="${p.id}" data-idx="${idx}">
                     <div class="review-card-head">
                         <div>
                             <a class="profile-link" href="${escapeHtml(p.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(p.handle)}</a>
@@ -509,7 +623,7 @@
                         <span class="status-tag status-review">Score ${p.score}</span>
                     </div>
                     <div class="bio-snippet">${escapeHtml(p.bio || 'No bio provided.')}</div>
-                    <div class="pill-list">${flags}${wl}</div>
+                    <div class="pill-list">${hub}${flags}${wl}</div>
                     <div class="muted">${escapeHtml((p.reasons || []).join(' · '))}</div>
                     <div class="review-actions">
                         <button type="button" class="btn btn-white btn-sm" data-review="approved">Approve</button>
@@ -523,6 +637,10 @@
 
         els.reviewList.querySelectorAll('.review-card').forEach(card => {
             const pid = Number(card.dataset.pid);
+            const idx = Number(card.dataset.idx);
+            card.addEventListener('click', (ev) => {
+                if (!ev.target.closest('button, a')) focusTriageCard(idx);
+            });
             card.querySelectorAll('[data-review]').forEach(btn => {
                 btn.addEventListener('click', () => handleReviewAction(pid, btn.dataset.review));
             });
@@ -677,14 +795,16 @@
         nodes.forEach(n => {
             const pos = appState.graphLayout.get(n.id);
             if (!pos) return;
-            const r = n.depth === 0 ? 8 : 5.8;
+            const inDeg = n.in_degree || 0;
+            const isHub = inDeg >= 2;
+            const r = n.depth === 0 ? 8 : Math.min(9.5, 5.5 + Math.min(4, inDeg) * 0.85);
             ctx.beginPath();
             ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
             ctx.fillStyle = colors[n.status] || '#8a8a93';
             ctx.fill();
-            if (n.depth === 0) {
+            if (n.depth === 0 || isHub) {
                 ctx.lineWidth = 2;
-                ctx.strokeStyle = '#60a5fa';
+                ctx.strokeStyle = n.depth === 0 ? '#60a5fa' : '#38bdf8';
                 ctx.stroke();
             }
             ctx.fillStyle = '#d4d4d8';
@@ -740,6 +860,9 @@
             clearInterval(appState.pollTimer);
             appState.pollTimer = null;
             refreshRunHistory();
+        }
+        if (['completed', 'stopped', 'error'].includes(runObj.status)) {
+            refreshMasterCount();
         }
     }
 
@@ -882,6 +1005,43 @@
         }
     }
 
+    const AUDIT_TAGS_KEY = 'sg_audit_tags_v1';
+    function readAuditTags() {
+        try {
+            return JSON.parse(localStorage.getItem(AUDIT_TAGS_KEY) || '{}') || {};
+        } catch { return {}; }
+    }
+    function getAuditTag(platform, normHandle) {
+        const map = readAuditTags();
+        return map[`${platform}::${normHandle}`] || '';
+    }
+    function toggleAuditTag(platform, normHandle, tag) {
+        const map = readAuditTags();
+        const k = `${platform}::${normHandle}`;
+        if (map[k] === tag) delete map[k];
+        else map[k] = tag;
+        try { localStorage.setItem(AUDIT_TAGS_KEY, JSON.stringify(map)); } catch { /* ignore */ }
+    }
+
+    function getFilteredAuditRows() {
+        const res = appState.auditResult;
+        if (!res) return [];
+        const list = res[appState.auditCat] || [];
+        const q = els.auditSearchInput.value.trim().toLowerCase();
+        const tagF = els.auditTagFilter ? els.auditTagFilter.value : '';
+        const nowSec = Date.now() / 1000;
+        return list.filter(item => {
+            if (q && !item.handle.toLowerCase().includes(q)) return false;
+            const curTag = getAuditTag(item.platform, item.normalized_handle);
+            if (tagF === 'untagged' && curTag) return false;
+            if (tagF === 'keep' && curTag !== 'keep') return false;
+            if (tagF === 'mute' && curTag !== 'mute') return false;
+            if (tagF === 'gt90' && (!item.timestamp || (nowSec - item.timestamp) < 90 * 86400)) return false;
+            if (tagF === 'gt365' && (!item.timestamp || (nowSec - item.timestamp) < 365 * 86400)) return false;
+            return true;
+        });
+    }
+
     function renderAuditResults() {
         const res = appState.auditResult;
         if (!res) return;
@@ -901,9 +1061,7 @@
         els.auditExportCsvBtn.disabled = false;
         els.auditExportJsonBtn.disabled = false;
 
-        const list = res[appState.auditCat] || [];
-        const q = els.auditSearchInput.value.trim().toLowerCase();
-        const filtered = q ? list.filter(item => item.handle.toLowerCase().includes(q)) : list;
+        const filtered = getFilteredAuditRows();
 
         if (!filtered.length) {
             els.auditTableBody.innerHTML = '<tr><td colspan="5" class="empty-cell">No accounts in this relationship bucket.</td></tr>';
@@ -918,19 +1076,35 @@
         };
         const [tagText, tagCls] = catLabelMap[appState.auditCat] || ['Account', 'info'];
 
-        els.auditTableBody.innerHTML = filtered.map(item => `
-            <tr>
-                <td><a class="profile-link" href="${escapeHtml(item.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(item.handle)}</a></td>
-                <td class="mono">${escapeHtml(item.platform.toUpperCase())}</td>
-                <td><span class="status-tag status-${tagCls}">${tagText}</span></td>
-                <td class="mono muted">${item.timestamp ? new Date(item.timestamp * 1000).toLocaleDateString() : '—'}</td>
-                <td>
-                    ${appState.auditCat === 'not_following_back'
-                        ? `<button type="button" class="btn btn-outline btn-sm" data-audit-ignore="${escapeHtml(item.normalized_handle)}">+ Ignore</button>`
-                        : '<span class="muted">—</span>'}
-                </td>
-            </tr>
-        `).join('');
+        els.auditTableBody.innerHTML = filtered.map(item => {
+            const curTag = getAuditTag(item.platform, item.normalized_handle);
+            const tagBadge = curTag ? ` <span class="status-tag status-${curTag === 'keep' ? 'approved' : 'review'}">${curTag}</span>` : '';
+            const ignoreBtn = appState.auditCat === 'not_following_back'
+                ? `<button type="button" class="btn btn-outline btn-sm" data-audit-ignore="${escapeHtml(item.normalized_handle)}">+ Ignore</button>`
+                : '';
+            return `
+                <tr>
+                    <td><a class="profile-link" href="${escapeHtml(item.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(item.handle)}</a>${tagBadge}</td>
+                    <td class="mono">${escapeHtml(item.platform.toUpperCase())}</td>
+                    <td><span class="status-tag status-${tagCls}">${tagText}</span></td>
+                    <td class="mono muted">${item.timestamp ? new Date(item.timestamp * 1000).toLocaleDateString() : '—'}</td>
+                    <td>
+                        <div class="table-actions">
+                            <button type="button" class="btn btn-outline btn-sm btn-tag-keep${curTag === 'keep' ? ' active' : ''}" data-audit-tag="keep" data-plat="${escapeHtml(item.platform)}" data-norm="${escapeHtml(item.normalized_handle)}">Keep</button>
+                            <button type="button" class="btn btn-outline btn-sm btn-tag-mute${curTag === 'mute' ? ' active' : ''}" data-audit-tag="mute" data-plat="${escapeHtml(item.platform)}" data-norm="${escapeHtml(item.normalized_handle)}">Mute</button>
+                            ${ignoreBtn}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        els.auditTableBody.querySelectorAll('[data-audit-tag]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                toggleAuditTag(btn.dataset.plat, btn.dataset.norm, btn.dataset.auditTag);
+                renderAuditResults();
+            });
+        });
 
         els.auditTableBody.querySelectorAll('[data-audit-ignore]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -1059,14 +1233,81 @@
         `).join('');
     }
 
-    function bindFileRead(inputEl, targetTextarea) {
-        inputEl.addEventListener('change', (ev) => {
-            const file = ev.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => { targetTextarea.value = String(reader.result || ''); };
-            reader.readAsText(file);
+    function bindMultiFileRead(inputEl, targetTextarea) {
+        inputEl.addEventListener('change', async (ev) => {
+            const files = [...(ev.target.files || [])];
+            if (!files.length) return;
+            const contents = await Promise.all(files.map(f => f.text()));
+            targetTextarea.value = contents.join('\n');
         });
+    }
+
+    async function savePresetObject(presetObj) {
+        let saved;
+        if (appState.backendOnline) {
+            const res = await apiJson('/api/presets/custom', {
+                method: 'POST',
+                body: JSON.stringify(presetObj)
+            });
+            saved = res.preset;
+        } else {
+            saved = window.SocialGraphDemoEngine.saveCustomPreset(presetObj);
+        }
+        const idx = appState.meta.presets.findIndex(p => p.id === saved.id);
+        if (idx >= 0) appState.meta.presets[idx] = saved;
+        else appState.meta.presets.push(saved);
+        renderPresetOptions(saved.id);
+        applyPresetToForm(saved.id);
+        return saved;
+    }
+
+    async function handleSaveCustomPreset() {
+        const cur = appState.meta.presets.find(p => p.id === appState.presetId);
+        const suggested = cur && cur.is_custom ? cur.name : '';
+        const name = (window.prompt('Custom preset name:', suggested) || '').trim();
+        if (!name) return;
+        const seedsMap = cur && cur.seeds ? { ...cur.seeds } : {};
+        seedsMap[appState.platform] = splitCsvList(els.seedInput.value);
+        await savePresetObject({
+            id: cur && cur.is_custom ? cur.id : '',
+            name,
+            search_query: els.queryInput.value.trim(),
+            seeds: seedsMap,
+            whitelist_keywords: splitCsvList(els.wlInput.value),
+            blacklist_keywords: splitCsvList(els.blInput.value),
+            target_domains: splitCsvList(els.domainsInput.value),
+            ambiguous_tokens: splitCsvList(els.ambiguousInput.value),
+            disambiguation_suffixes: splitCsvList(els.suffixesInput.value)
+        });
+    }
+
+    async function handleDeleteCustomPreset() {
+        const cur = appState.meta.presets.find(p => p.id === appState.presetId);
+        if (!cur || !cur.is_custom) return;
+        if (!window.confirm(`Delete custom preset "${cur.name}"?`)) return;
+        if (appState.backendOnline) {
+            await apiJson(`/api/presets/custom/${cur.id}`, { method: 'DELETE' });
+        } else {
+            window.SocialGraphDemoEngine.deleteCustomPreset(cur.id);
+        }
+        appState.meta.presets = appState.meta.presets.filter(p => p.id !== cur.id);
+        renderPresetOptions(appState.meta.presets[0]?.id || 'ai-ml');
+        applyPresetToForm(appState.presetId);
+    }
+
+    function handleExportPresetJson() {
+        const cur = appState.meta.presets.find(p => p.id === appState.presetId);
+        const payload = {
+            name: cur ? cur.name : 'Exported Preset',
+            search_query: els.queryInput.value.trim(),
+            seeds: { ...(cur?.seeds || {}), [appState.platform]: splitCsvList(els.seedInput.value) },
+            whitelist_keywords: splitCsvList(els.wlInput.value),
+            blacklist_keywords: splitCsvList(els.blInput.value),
+            target_domains: splitCsvList(els.domainsInput.value),
+            ambiguous_tokens: splitCsvList(els.ambiguousInput.value),
+            disambiguation_suffixes: splitCsvList(els.suffixesInput.value)
+        };
+        downloadTextFile(`preset_${appState.presetId}.json`, JSON.stringify(payload, null, 2), 'application/json');
     }
 
     function wireEvents() {
@@ -1104,6 +1345,30 @@
             if (ev.key === 'Escape') {
                 setDrawerOpen(false);
                 setMobileNavOpen(false);
+                return;
+            }
+            const tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : '';
+            if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+            if (!$('tab-review')?.classList.contains('active') || !els.configDrawer.classList.contains('hidden')) return;
+            if (!appState.reviewProfiles.length) return;
+            const k = ev.key.toLowerCase();
+            if (k === 'j' || ev.key === 'ArrowDown') {
+                ev.preventDefault();
+                focusTriageCard(appState.triageFocusIdx + 1);
+            } else if (k === 'k' || ev.key === 'ArrowUp') {
+                ev.preventDefault();
+                focusTriageCard(appState.triageFocusIdx - 1);
+            } else if (k === 'a') {
+                ev.preventDefault();
+                const cur = appState.reviewProfiles[appState.triageFocusIdx];
+                if (cur) handleReviewAction(cur.id, 'approved');
+            } else if (k === 'r') {
+                ev.preventDefault();
+                const cur = appState.reviewProfiles[appState.triageFocusIdx];
+                if (cur) handleReviewAction(cur.id, 'rejected');
+            } else if (k === 'o') {
+                const cur = appState.reviewProfiles[appState.triageFocusIdx];
+                if (cur?.profile_url) window.open(cur.profile_url, '_blank', 'noopener,noreferrer');
             }
         });
 
@@ -1123,6 +1388,25 @@
         });
 
         els.presetSelect.addEventListener('change', () => applyPresetToForm(els.presetSelect.value));
+        els.savePresetBtn.addEventListener('click', handleSaveCustomPreset);
+        els.deletePresetBtn.addEventListener('click', handleDeleteCustomPreset);
+        els.exportPresetBtn.addEventListener('click', handleExportPresetJson);
+        els.importPresetBtn.addEventListener('click', () => els.importPresetFile.click());
+        els.importPresetFile.addEventListener('change', async (ev) => {
+            const file = ev.target.files?.[0];
+            if (!file) return;
+            try {
+                const parsed = JSON.parse(await file.text());
+                if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON object.');
+                parsed.name = parsed.name || file.name.replace(/\.json$/i, '');
+                parsed.id = '';
+                await savePresetObject(parsed);
+            } catch (err) {
+                window.alert(`Preset import failed: ${err.message}`);
+            } finally {
+                ev.target.value = '';
+            }
+        });
         els.workersSlider.addEventListener('input', () => {
             els.workersValue.textContent = els.workersSlider.value;
             updateRailSummary();
@@ -1159,6 +1443,8 @@
         els.pauseBtn.addEventListener('click', handlePauseResume);
         els.stopBtn.addEventListener('click', handleStop);
         els.newSearchBtn.addEventListener('click', handleNewSearch);
+        els.deleteRunBtn.addEventListener('click', handleDeleteRun);
+        els.deleteAllRunsBtn.addEventListener('click', handleDeleteAllRuns);
 
         els.profileSearch.addEventListener('input', refreshActiveRun);
         els.profileStatus.addEventListener('change', refreshActiveRun);
@@ -1166,6 +1452,8 @@
         els.rescoreFromProfilesBtn.addEventListener('click', () => handleRescoreActiveRun(false));
         els.exportCsvBtn.addEventListener('click', () => handleExport('csv'));
         els.exportJsonBtn.addEventListener('click', () => handleExport('json'));
+        els.exportMasterCsvBtn.addEventListener('click', () => handleMasterExport('csv'));
+        els.exportMasterJsonBtn.addEventListener('click', () => handleMasterExport('json'));
 
         // Triage Queue Toolbar
         els.reviewSearchInput.addEventListener('input', refreshActiveRun);
@@ -1206,7 +1494,7 @@
                 els.graphTooltip.classList.remove('hidden');
                 els.graphTooltip.style.left = `${Math.min(rect.width - 180, ev.clientX - rect.left + 12)}px`;
                 els.graphTooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 10)}px`;
-                els.graphTooltip.innerHTML = `<strong class="mono">@${escapeHtml(hit.handle)}</strong> (${hit.score})`;
+                els.graphTooltip.innerHTML = `<strong class="mono">@${escapeHtml(hit.handle)}</strong> · Score ${hit.score} · Hubs ${hit.in_degree || 0}`;
             } else {
                 els.graphTooltip.classList.add('hidden');
             }
@@ -1227,7 +1515,7 @@
                 const pos = appState.graphLayout.get(n.id);
                 if (pos && Math.hypot(mx - pos.x, my - pos.y) <= 12) {
                     els.graphInspector.classList.remove('hidden');
-                    els.graphInspector.innerHTML = `<strong class="mono">@${escapeHtml(n.handle)}</strong> (${escapeHtml(n.display_name)}) · Score: <strong class="mono">${n.score}</strong> · <span class="status-tag status-${n.status}">${n.status}</span> · <a class="profile-link" href="${escapeHtml(n.profile_url)}" target="_blank" rel="noopener noreferrer">Open Profile</a>`;
+                    els.graphInspector.innerHTML = `<strong class="mono">@${escapeHtml(n.handle)}</strong> (${escapeHtml(n.display_name)}) · Score: <strong class="mono">${n.score}</strong> · Hub Links: <strong class="mono">${n.in_degree || 0}</strong> · <span class="status-tag status-${n.status}">${n.status}</span> · <a class="profile-link" href="${escapeHtml(n.profile_url)}" target="_blank" rel="noopener noreferrer">Open Profile</a>`;
                     return;
                 }
             }
@@ -1253,11 +1541,12 @@
             });
         });
 
-        bindFileRead(els.auditFollowersFile, els.auditFollowersText);
-        bindFileRead(els.auditFollowingFile, els.auditFollowingText);
+        bindMultiFileRead(els.auditFollowersFile, els.auditFollowersText);
+        bindMultiFileRead(els.auditFollowingFile, els.auditFollowingText);
         els.runAuditCompareBtn.addEventListener('click', runCompareAudit);
         els.runAuditLiveBtn.addEventListener('click', runLiveAudit);
         els.auditSearchInput.addEventListener('input', renderAuditResults);
+        els.auditTagFilter.addEventListener('change', renderAuditResults);
 
         els.loadSampleAuditBtn.addEventListener('click', () => {
             // Switch back to Export Diff view if currently on Live tab
@@ -1300,18 +1589,18 @@
 
         els.auditExportCsvBtn.addEventListener('click', () => {
             if (!appState.auditResult) return;
-            const rows = appState.auditResult[appState.auditCat] || [];
+            const rows = getFilteredAuditRows();
             downloadTextFile(`relationship_${appState.auditCat}.csv`, window.SocialGraphDemoEngine.auditToCsv(rows, appState.auditCat), 'text/csv');
         });
 
         els.auditExportJsonBtn.addEventListener('click', () => {
             if (!appState.auditResult) return;
-            const rows = appState.auditResult[appState.auditCat] || [];
+            const rows = getFilteredAuditRows();
             downloadTextFile(`relationship_${appState.auditCat}.json`, JSON.stringify(rows, null, 2), 'application/json');
         });
 
         // Deduplicator
-        bindFileRead(els.dedupeFileInput, els.dedupeTextInput);
+        bindMultiFileRead(els.dedupeFileInput, els.dedupeTextInput);
         els.loadSampleCsvBtn.addEventListener('click', () => {
             els.dedupeTextInput.value = [
                 'platform,handle,display_name,followers,bio,external_url',
@@ -1375,12 +1664,9 @@
             appState.meta = window.SocialGraphDemoEngine.getMeta();
         }
 
-        els.presetSelect.innerHTML = appState.meta.presets
-            .map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
-            .join('');
-
+        renderPresetOptions(appState.meta.presets[0]?.id || 'ai-ml');
         renderPlatformControls();
-        applyPresetToForm(appState.meta.presets[0]?.id || 'ai-ml');
+        applyPresetToForm(appState.presetId);
         updateControlButtons('idle');
         wireEvents();
         await Promise.all([refreshCredentials(), refreshSnapshots(), refreshRunHistory()]);

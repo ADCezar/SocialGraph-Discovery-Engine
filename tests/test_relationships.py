@@ -75,6 +75,28 @@ class TestRelationshipsAudit(unittest.TestCase):
         self.assertGreater(diff["stats"]["mutuals_count"], 0)
         self.assertGreater(diff["stats"]["fans_only_count"], 0)
 
+    def test_instagram_u_urls_html_export_and_multi_json_merge(self) -> None:
+        # 1) HTML export with _u/ links and reserved paths that must be ignored
+        html_export = """
+        <html><body>
+          <a href="https://www.instagram.com/_u/alpha.user">alpha.user</a>
+          <a href="https://www.instagram.com/beta_dev/?hl=en">beta_dev</a>
+          <a href="https://www.instagram.com/explore/">explore</a>
+          <a href="https://www.instagram.com/p/C9xyz/">post</a>
+        </body></html>
+        """
+        html_rows = parse_handle_list(html_export, default_platform="instagram")
+        self.assertEqual([r["normalized_handle"] for r in html_rows], ["alpha.user", "beta_dev"])
+
+        # 2) Concatenated multi-file followers_1.json + followers_2.json
+        multi_json = (
+            json.dumps([{"string_list_data": [{"value": "alpha.user", "timestamp": 1700000100}]}])
+            + "\n"
+            + json.dumps([{"string_list_data": [{"href": "https://www.instagram.com/_u/gamma.iot", "timestamp": 1700000200}]}])
+        )
+        merged_rows = parse_handle_list(multi_json, default_platform="instagram")
+        self.assertEqual({r["normalized_handle"] for r in merged_rows}, {"alpha.user", "gamma.iot"})
+
 
 if __name__ == "__main__":
     unittest.main()

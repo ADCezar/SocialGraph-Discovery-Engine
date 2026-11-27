@@ -38,7 +38,7 @@ def normalize_handle(raw: str, platform: str = "x") -> str:
         if parsed.netloc.lower() in _PLATFORM_DOMAIN_HINTS or path:
             if path.startswith("profile/"):
                 path = path[len("profile/") :]
-            elif path.startswith(("c/", "user/", "channel/")):
+            elif path.startswith(("_u/", "c/", "user/", "channel/")):
                 parts = path.split("/", 1)
                 path = parts[1] if len(parts) > 1 else parts[0]
             segment = path.split("/")[0] if path else ""

@@ -369,6 +369,19 @@ class DiscoveryOrchestrator:
             ctrl = self._controllers.get(run_id)
         return ctrl.get_worker_states() if ctrl else []
 
+    def forget_run(self, run_id: str) -> None:
+        with self._lock:
+            ctrl = self._controllers.pop(run_id, None)
+        if ctrl:
+            ctrl.stop()
+
+    def forget_all(self) -> None:
+        with self._lock:
+            ctrls = list(self._controllers.values())
+            self._controllers.clear()
+        for c in ctrls:
+            c.stop()
+
     def stop_all(self) -> None:
         with self._lock:
             ctrls = list(self._controllers.values())

@@ -139,8 +139,15 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/meta":
             self._send_json(
                 HTTPStatus.OK,
-                {"platforms": PLATFORM_CATALOG, "presets": list_presets()},
+                {
+                    "platforms": PLATFORM_CATALOG,
+                    "presets": list_presets() + self.ctx.db.list_custom_presets(),
+                },
             )
+            return
+
+        if path == "/api/presets/custom":
+            self._send_json(HTTPStatus.OK, {"presets": self.ctx.db.list_custom_presets()})
             return
 
         if path == "/api/credentials":
@@ -150,6 +157,31 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
 
         if path == "/api/runs":
             self._send_json(HTTPStatus.OK, {"runs": self.ctx.db.list_runs()})
+            return
+
+        if path == "/api/runs/master":
+            status_f = qs.get("status", ["approved"])[0]
+            plat_f = qs.get("platform", [""])[0]
+            fmt = qs.get("format", [""])[0].lower()
+            master = self.ctx.db.list_master_profiles(status=status_f, platform=plat_f)
+            if fmt == "json":
+                payload = json.dumps(master["profiles"], ensure_ascii=False, indent=2).encode("utf-8")
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    payload,
+                    "application/json; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="socialgraph_master.json"'},
+                )
+            elif fmt == "csv":
+                csv_text = export_profiles_csv(master["profiles"])
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    csv_text.encode("utf-8"),
+                    "text/csv; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="socialgraph_master.csv"'},
+                )
+            else:
+                self._send_json(HTTPStatus.OK, master)
             return
 
         if path == "/api/audit/snapshots":
@@ -237,6 +269,15 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             body = self._read_json_body()
         except ValueError as exc:
             self._send_error(HTTPStatus.BAD_REQUEST, str(exc))
+            return
+
+        if path == "/api/presets/custom":
+            try:
+                preset = self.ctx.db.save_custom_preset(body)
+            except ValueError as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, str(exc))
+                return
+            self._send_json(HTTPStatus.CREATED, {"preset": preset})
             return
 
         if path == "/api/credentials":
@@ -481,6 +522,30 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
                 self._send_error(HTTPStatus.NOT_FOUND, "Snapshot not found.")
                 return
             self._send_json(HTTPStatus.OK, {"deleted": snap_id})
+            return
+        m_preset = re.match(r"^/api/presets/custom/([A-Za-z0-9_-]+)$", path)
+        if m_preset:
+            pid = m_preset.group(1)
+            deleted = self.ctx.db.delete_custom_preset(pid)
+            if not deleted:
+                self._send_error(HTTPStatus.NOT_FOUND, "Custom preset not found.")
+                return
+            self._send_json(HTTPStatus.OK, {"deleted": pid})
+            return
+        if path == "/api/runs":
+            self.ctx.orchestrator.forget_all()
+            count = self.ctx.db.delete_all_runs()
+            self._send_json(HTTPStatus.OK, {"deleted_count": count})
+            return
+        m_run = re.match(r"^/api/runs/([A-Za-z0-9_-]+)$", path)
+        if m_run:
+            run_id = m_run.group(1)
+            self.ctx.orchestrator.forget_run(run_id)
+            deleted = self.ctx.db.delete_run(run_id)
+            if not deleted:
+                self._send_error(HTTPStatus.NOT_FOUND, "Run not found.")
+                return
+            self._send_json(HTTPStatus.OK, {"deleted": run_id})
             return
         self._send_error(HTTPStatus.NOT_FOUND, "Endpoint not found.")
 

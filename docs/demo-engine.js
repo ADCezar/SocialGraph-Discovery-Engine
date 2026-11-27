@@ -188,7 +188,7 @@
                 const u = new URL(s.includes('://') ? s : `https://${s}`);
                 let p = u.pathname.replace(/^\/+|\/+$/g, '');
                 if (p.startsWith('profile/')) p = p.slice(8);
-                if (/^(c|user|channel)\//.test(p)) p = p.split('/').slice(1).join('/');
+                if (/^(_u|c|user|channel)\//.test(p)) p = p.split('/').slice(1).join('/');
                 if (p) s = p.split('/')[0];
             } catch { /* ignore */ }
         } else {
@@ -486,26 +486,81 @@
         return [...map.values()];
     }
 
+    const IG_RESERVED = new Set(['p', 'reel', 'reels', 'explore', 'accounts', 'stories', 'direct', 'about', 'legal', 'developer']);
+
+    function extractJsonRows(parsed, plat) {
+        if (!parsed) return [];
+        if (parsed.relationships_following) return parseIgEntries(parsed.relationships_following, plat);
+        if (parsed.relationships_followers) return parseIgEntries(parsed.relationships_followers, plat);
+        let arr = parsed;
+        if (!Array.isArray(arr) && typeof arr === 'object') {
+            arr = parsed.followers || parsed.following || parsed.profiles || parsed.items || parsed.accounts || parsed.data || [];
+        }
+        if (!Array.isArray(arr)) return [];
+        if (arr.length && typeof arr[0] === 'object' && ('string_list_data' in arr[0] || 'title' in arr[0])) {
+            return parseIgEntries(arr, plat);
+        }
+        return arr.map(x => typeof x === 'string' ? { handle: x } : { handle: x.handle || x.username || x.value || x.profile_url || '' });
+    }
+
+    function parseConcatJsonChunks(text) {
+        const chunks = [];
+        let start = -1, depth = 0, inStr = false, esc = false;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (inStr) {
+                if (esc) esc = false;
+                else if (ch === '\\') esc = true;
+                else if (ch === '"') inStr = false;
+                continue;
+            }
+            if (ch === '"') { inStr = true; continue; }
+            if (ch === '{' || ch === '[') {
+                if (depth === 0) start = i;
+                depth++;
+            } else if (ch === '}' || ch === ']') {
+                depth--;
+                if (depth === 0 && start !== -1) {
+                    chunks.push(JSON.parse(text.slice(start, i + 1)));
+                    start = -1;
+                }
+            }
+        }
+        return chunks;
+    }
+
     function parseHandleList(content, defaultPlat = 'instagram') {
         const text = String(content || '').trim();
         if (!text) return [];
         const plat = defaultPlat.toLowerCase();
-        if (text.startsWith('{') || text.startsWith('[')) {
-            const parsed = JSON.parse(text);
-            if (parsed.relationships_following) return dedupeSimple(parseIgEntries(parsed.relationships_following, plat), plat);
-            if (parsed.relationships_followers) return dedupeSimple(parseIgEntries(parsed.relationships_followers, plat), plat);
-            const arr = Array.isArray(parsed) ? parsed : (parsed.followers || parsed.following || parsed.profiles || parsed.items || []);
-            if (arr.length && typeof arr[0] === 'object' && ('string_list_data' in arr[0] || 'title' in arr[0])) {
-                return dedupeSimple(parseIgEntries(arr, plat), plat);
+        if (text.startsWith('<') || (/href=/i.test(text) && /instagram\.com\//i.test(text))) {
+            const htmlRows = [];
+            const re = /href=["']https?:\/\/(?:www\.)?instagram\.com\/(?:_u\/)?([A-Za-z0-9._]+)\/?(?:\?[^"']*)?["']/gi;
+            let m;
+            while ((m = re.exec(text)) !== null) {
+                const seg = m[1].trim();
+                const norm = normalizeHandle(seg);
+                if (norm && !IG_RESERVED.has(norm)) htmlRows.push({ handle: seg });
             }
-            return dedupeSimple(arr.map(x => typeof x === 'string' ? { handle: x } : { handle: x.handle || x.username || x.value || x.profile_url || '' }), plat);
+            if (htmlRows.length) return dedupeSimple(htmlRows, plat);
+        }
+        if (text.startsWith('{') || text.startsWith('[')) {
+            let chunks;
+            try {
+                chunks = [JSON.parse(text)];
+            } catch {
+                chunks = parseConcatJsonChunks(text);
+            }
+            const merged = [];
+            for (const c of chunks) merged.push(...extractJsonRows(c, plat));
+            return dedupeSimple(merged, plat);
         }
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         const hdr = new Set(lines[0].split(',').map(s => s.trim().toLowerCase()));
         if (lines.length > 1 && [...hdr].some(h => ['handle', 'username', 'user', 'account', 'profile_url', 'url', 'value'].includes(h))) {
             return dedupeSimple(parseCsv(text).map(r => ({
                 handle: r.handle || r.username || r.user || r.account || r.profile_url || r.url || r.value || ''
-            })), plat);
+            })).filter(r => r.handle && !hdr.has(r.handle.toLowerCase())), plat);
         }
         return dedupeSimple(lines.map(l => ({ handle: l.split(',')[0].trim().replace(/^"|"$/g, '') })), plat);
     }
@@ -701,8 +756,50 @@
         });
     }
 
+    const CUSTOM_PRESET_KEY = 'sg_custom_presets_v1';
+    let memCustomPresets = [];
+    function readCustomPresets() {
+        try {
+            const raw = localStorage.getItem(CUSTOM_PRESET_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch { return memCustomPresets; }
+    }
+    function writeCustomPresets(list) {
+        memCustomPresets = list;
+        try { localStorage.setItem(CUSTOM_PRESET_KEY, JSON.stringify(list)); } catch { /* ignore */ }
+    }
+
+    function computeInDegrees(edges) {
+        const deg = new Map();
+        const seenPairs = new Set();
+        for (const e of edges || []) {
+            const k = `${e.source}->${e.target}`;
+            if (seenPairs.has(k)) continue;
+            seenPairs.add(k);
+            deg.set(e.target, (deg.get(e.target) || 0) + 1);
+        }
+        return deg;
+    }
+
     window.SocialGraphDemoEngine = {
-        getMeta() { return { platforms: PLATFORMS, presets: PRESETS }; },
+        getMeta() { return { platforms: PLATFORMS, presets: [...PRESETS, ...readCustomPresets()] }; },
+        listCustomPresets() { return readCustomPresets(); },
+        saveCustomPreset(preset) {
+            const name = String(preset?.name || '').trim();
+            if (!name) throw new Error('Preset name is required.');
+            const list = readCustomPresets();
+            const id = (preset.id && String(preset.id).startsWith('custom_'))
+                ? preset.id
+                : `custom_${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 18)}_${Math.random().toString(16).slice(2, 6)}`;
+            const entry = { ...preset, id, name, is_custom: true };
+            const filtered = list.filter(p => p.id !== id);
+            filtered.unshift(entry);
+            writeCustomPresets(filtered);
+            return entry;
+        },
+        deleteCustomPreset(id) {
+            writeCustomPresets(readCustomPresets().filter(p => p.id !== id));
+        },
         createRun(config, autoStart = true) {
             const id = `demo-${Math.random().toString(16).slice(2, 10)}`;
             const rec = {
@@ -728,7 +825,8 @@
         getProfiles(runId, statusFilter = '', search = '', sort = 'score_desc') {
             const rec = state.runs.get(runId);
             if (!rec) return [];
-            let list = [...rec.profiles.values()];
+            const deg = computeInDegrees(rec.edges);
+            let list = [...rec.profiles.values()].map(p => ({ ...p, in_degree: deg.get(p.normalized_handle) || 0 }));
             if (statusFilter) list = list.filter(p => p.effective_status === statusFilter);
             if (search.trim()) {
                 const q = search.trim().toLowerCase();
@@ -736,6 +834,7 @@
             }
             if (sort === 'followers_desc') list.sort((a, b) => (b.followers || 0) - (a.followers || 0));
             else if (sort === 'score_asc') list.sort((a, b) => a.score - b.score || (a.followers || 0) - (b.followers || 0));
+            else if (sort === 'hub_desc') list.sort((a, b) => (b.in_degree || 0) - (a.in_degree || 0) || b.score - a.score);
             else if (sort === 'ambiguous_first') list.sort((a, b) => ((b.ambiguity_flags?.length ? 1 : 0) - (a.ambiguity_flags?.length ? 1 : 0)) || b.score - a.score);
             else if (sort === 'depth_asc') list.sort((a, b) => a.depth - b.depth || b.score - a.score);
             else if (sort === 'recent') list.sort((a, b) => b.id - a.id);
@@ -744,6 +843,47 @@
         },
         listRuns() {
             return [...state.runs.values()].map(r => r.run).reverse();
+        },
+        deleteRun(runId) {
+            const rec = state.runs.get(runId);
+            if (!rec) return false;
+            rec.stopped = true;
+            rec.paused = false;
+            state.runs.delete(runId);
+            return true;
+        },
+        deleteAllRuns() {
+            for (const rec of state.runs.values()) {
+                rec.stopped = true;
+                rec.paused = false;
+            }
+            const count = state.runs.size;
+            state.runs.clear();
+            return count;
+        },
+        getMasterProfiles(statusFilter = 'approved', platformFilter = '') {
+            const map = new Map();
+            let totalRows = 0;
+            for (const rec of state.runs.values()) {
+                const deg = computeInDegrees(rec.edges);
+                for (const p of rec.profiles.values()) {
+                    const eff = p.effective_status || p.status;
+                    if (statusFilter && eff !== statusFilter) continue;
+                    if (platformFilter && p.platform !== platformFilter) continue;
+                    totalRows += 1;
+                    const key = `${p.platform}::${p.normalized_handle}`;
+                    const inDeg = deg.get(p.normalized_handle) || 0;
+                    const prev = map.get(key);
+                    if (!prev || p.score > prev.score) {
+                        map.set(key, { ...p, in_degree: Math.max(inDeg, prev?.in_degree || 0), seen_in_runs: (prev?.seen_in_runs || 0) + 1 });
+                    } else {
+                        prev.seen_in_runs += 1;
+                        prev.in_degree = Math.max(prev.in_degree || 0, inDeg);
+                    }
+                }
+            }
+            const profiles = [...map.values()].sort((a, b) => b.score - a.score || (b.followers || 0) - (a.followers || 0));
+            return { runs_scanned: state.runs.size, total_rows: totalRows, unique_count: profiles.length, duplicates_merged: Math.max(0, totalRows - profiles.length), profiles };
         },
         reviewProfile(runId, pid, decision, addWl = '', addBl = '') {
             const rec = state.runs.get(runId);
@@ -799,8 +939,9 @@
         getGraph(runId) {
             const rec = state.runs.get(runId);
             if (!rec) return { nodes: [], edges: [] };
+            const deg = computeInDegrees(rec.edges);
             return {
-                nodes: [...rec.profiles.values()].map(p => ({ id: p.normalized_handle, handle: p.handle, display_name: p.display_name || p.handle, status: p.effective_status, score: p.score, followers: p.followers, depth: p.depth, platform: p.platform, profile_url: p.profile_url })),
+                nodes: [...rec.profiles.values()].map(p => ({ id: p.normalized_handle, handle: p.handle, display_name: p.display_name || p.handle, status: p.effective_status, score: p.score, followers: p.followers, depth: p.depth, in_degree: deg.get(p.normalized_handle) || 0, platform: p.platform, profile_url: p.profile_url })),
                 edges: rec.edges
             };
         },

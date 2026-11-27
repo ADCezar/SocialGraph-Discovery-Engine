@@ -223,6 +223,7 @@ code {
 .dot-amber { background: var(--amber); }
 .dot-red { background: var(--red); }
 .dot-blue, .dot-info { background: var(--blue); }
+.dot-cyan { background: #38bdf8; }
 
 .status-pill {
     display: inline-flex;
@@ -303,14 +304,28 @@ code {
     padding: 5px 10px;
 }
 
+.run-history-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
 .run-history-select {
     width: auto !important;
-    min-width: 170px;
-    max-width: 260px;
-    padding: 5px 9px !important;
-    font-size: 0.75rem !important;
+    min-width: 140px;
+    max-width: 215px;
+    padding: 5px 8px !important;
+    font-size: 0.74rem !important;
     background: var(--bg);
     border-color: var(--border);
+}
+
+.master-export-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
 }
 
 .cmd-left, .cmd-right {
@@ -595,8 +610,13 @@ code {
 .table-actions {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex-wrap: nowrap;
+}
+
+.table-actions .btn-sm {
+    padding: 3px 6px;
+    font-size: 0.71rem;
 }
 
 .btn-sm {
@@ -885,7 +905,7 @@ input[type="range"] {
 }
 
 .data-table th, .data-table td {
-    padding: 10px 14px;
+    padding: 9px 10px;
     text-align: left;
     border-bottom: 1px solid var(--border);
     vertical-align: top;
@@ -923,8 +943,12 @@ input[type="range"] {
 .bio-snippet {
     font-size: 0.76rem;
     color: var(--muted);
-    max-width: 380px;
+    max-width: 340px;
     margin-top: 3px;
+}
+
+.data-table .bio-snippet {
+    max-width: 205px;
 }
 
 .pill-list {
@@ -953,8 +977,62 @@ input[type="range"] {
     color: #fca5a5;
 }
 
+.signal-hub {
+    border-color: rgba(56, 189, 248, 0.42);
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.08);
+}
+
+.triage-callout {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.kbd-hint {
+    font-size: 0.72rem;
+    color: var(--text);
+}
+
+.kbd-hint kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 0.69rem;
+    color: var(--white);
+}
+
+.review-card.kbd-focused {
+    border-color: var(--white);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+    background: #101014;
+}
+
+.preset-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.btn-tag-keep.active {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.55);
+    color: #86efac;
+}
+
+.btn-tag-mute.active {
+    background: rgba(234, 179, 8, 0.16);
+    border-color: rgba(234, 179, 8, 0.55);
+    color: #fde047;
+}
+
 .score-bar {
-    width: 64px;
+    width: 48px;
     height: 4px;
     background: var(--elevated);
     border-radius: 999px;
