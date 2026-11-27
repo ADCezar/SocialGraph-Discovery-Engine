@@ -13,11 +13,12 @@
         backendOnline: false,
         meta: { platforms: [], presets: [] },
         platform: 'x',
-        mode: 'demo',
+        mode: 'live',
         presetId: 'ai-ml',
         currentRunId: null,
         pollTimer: null,
         profiles: [],
+        credentials: [],
         dedupeResult: null,
         auditMode: 'export',
         auditCat: 'not_following_back',
@@ -43,6 +44,10 @@
         platformPills: $('platformPills'),
         platformHint: $('platformHint'),
         modeSegmented: $('modeSegmented'),
+        modeBanner: $('modeBanner'),
+        modeBannerText: $('modeBannerText'),
+        bannerOpenVaultBtn: $('bannerOpenVaultBtn'),
+        bannerSwitchModeBtn: $('bannerSwitchModeBtn'),
         openConfigBtn: $('openConfigBtn'),
         closeConfigBtn: $('closeConfigBtn'),
         configDrawer: $('configDrawer'),
@@ -247,6 +252,62 @@
         });
         const activeMeta = appState.meta.platforms.find(p => p.id === appState.platform);
         els.platformHint.textContent = activeMeta ? activeMeta.auth_hint : '';
+        renderModeBanner();
+    }
+
+    function renderModeBanner() {
+        const platMeta = appState.meta.platforms.find(p => p.id === appState.platform) || { id: appState.platform, name: appState.platform.toUpperCase(), requires_auth_live: true };
+        const platName = platMeta.name || appState.platform.toUpperCase();
+        const keyCount = appState.credentials.filter(c => c.platform === appState.platform).length;
+
+        if (appState.mode === 'demo') {
+            els.modeBanner.className = 'mode-banner mode-banner-demo';
+            els.modeBannerText.textContent = `Demo Mode active on ${platName} — simulating parallel workers and graph discovery offline (zero API keys required).`;
+            els.bannerOpenVaultBtn.classList.add('hidden');
+            els.bannerSwitchModeBtn.textContent = 'Switch to Live API';
+            els.bannerSwitchModeBtn.className = 'btn btn-outline btn-sm';
+            return;
+        }
+
+        if (!platMeta.requires_auth_live) {
+            els.modeBanner.className = 'mode-banner mode-banner-live';
+            els.modeBannerText.textContent = `Live API ready on ${platName} — public endpoints active with zero API keys needed. Press Start to query live accounts, or use Demo Mode to test offline.`;
+            els.bannerOpenVaultBtn.classList.add('hidden');
+            els.bannerSwitchModeBtn.textContent = 'Try Demo Mode';
+            els.bannerSwitchModeBtn.className = 'btn btn-outline btn-sm';
+            return;
+        }
+
+        if (!appState.backendOnline) {
+            els.modeBanner.className = 'mode-banner mode-banner-warn';
+            els.modeBannerText.textContent = `Live API on ${platName} requires the local Python/Docker backend. Switch to Bluesky for key-free browser live mode, or click Demo Mode to test right away.`;
+            els.bannerOpenVaultBtn.classList.add('hidden');
+            els.bannerSwitchModeBtn.textContent = 'Try Demo Mode';
+            els.bannerSwitchModeBtn.className = 'btn btn-white btn-sm';
+            return;
+        }
+
+        if (keyCount === 0) {
+            els.modeBanner.className = 'mode-banner mode-banner-warn';
+            els.modeBannerText.textContent = `Live API on ${platName} needs an API key in Credential Vault. Add a key or switch to Demo Mode to test everything without keys.`;
+            els.bannerOpenVaultBtn.classList.remove('hidden');
+            els.bannerSwitchModeBtn.textContent = 'Try Demo Mode';
+            els.bannerSwitchModeBtn.className = 'btn btn-white btn-sm';
+        } else {
+            els.modeBanner.className = 'mode-banner mode-banner-live';
+            els.modeBannerText.textContent = `Live API ready on ${platName} — ${keyCount} credential slot(s) configured in Vault. Press Start to begin live discovery.`;
+            els.bannerOpenVaultBtn.classList.add('hidden');
+            els.bannerSwitchModeBtn.textContent = 'Try Demo Mode';
+            els.bannerSwitchModeBtn.className = 'btn btn-outline btn-sm';
+        }
+    }
+
+    function setExecutionMode(newMode) {
+        appState.mode = newMode === 'demo' ? 'demo' : 'live';
+        els.modeSegmented.querySelectorAll('.seg-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.mode === appState.mode);
+        });
+        renderModeBanner();
     }
 
     function updateControlButtons(status) {
@@ -557,18 +618,22 @@
         const config = buildConfigFromForm();
         if (appState.pollTimer) clearInterval(appState.pollTimer);
         appState.graphLayout.clear();
-        if (appState.backendOnline) {
-            const data = await apiJson('/api/runs', {
-                method: 'POST',
-                body: JSON.stringify({ config, auto_start: true })
-            });
-            appState.currentRunId = data.run.id;
-        } else {
-            const data = window.SocialGraphDemoEngine.createRun(config, true);
-            appState.currentRunId = data.run.id;
+        try {
+            if (appState.backendOnline) {
+                const data = await apiJson('/api/runs', {
+                    method: 'POST',
+                    body: JSON.stringify({ config, auto_start: true })
+                });
+                appState.currentRunId = data.run.id;
+            } else {
+                const data = window.SocialGraphDemoEngine.createRun(config, true);
+                appState.currentRunId = data.run.id;
+            }
+            startPolling();
+            await refreshActiveRun();
+        } catch (err) {
+            window.alert(`Unable to start run: ${err.message}`);
         }
-        startPolling();
-        await refreshActiveRun();
     }
 
     async function handlePauseResume() {
@@ -795,6 +860,8 @@
         } else {
             list = window.SocialGraphDemoEngine.listCredentials();
         }
+        appState.credentials = list;
+        renderModeBanner();
         if (!list.length) {
             els.credBody.innerHTML = '<tr><td colspan="6" class="empty-cell">No credential slots registered.</td></tr>';
             return;
@@ -897,13 +964,19 @@
             }
         });
 
-        // Mode toggle
+        // Mode toggle & guidance banner actions
         els.modeSegmented.querySelectorAll('.seg-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                els.modeSegmented.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                appState.mode = btn.dataset.mode;
-            });
+            btn.addEventListener('click', () => setExecutionMode(btn.dataset.mode));
+        });
+        els.bannerSwitchModeBtn.addEventListener('click', () => {
+            setExecutionMode(appState.mode === 'live' ? 'demo' : 'live');
+        });
+        els.bannerOpenVaultBtn.addEventListener('click', () => {
+            document.querySelector('#mainTabs [data-tab="credentials"]')?.click();
+            if ([...els.credPlat.options].some(o => o.value === appState.platform)) {
+                els.credPlat.value = appState.platform;
+                els.credExtraField.classList.toggle('hidden', els.credPlat.value !== 'instagram');
+            }
         });
 
         els.presetSelect.addEventListener('change', () => applyPresetToForm(els.presetSelect.value));

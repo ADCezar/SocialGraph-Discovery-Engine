@@ -89,9 +89,9 @@
                     <h1 class="view-title" id="activeViewTitle">Telemetry</h1>
                     <div class="cmd-divider"></div>
                     <div class="platform-pills" id="platformPills"></div>
-                    <div class="segmented" id="modeSegmented">
-                        <button type="button" class="seg-btn active" data-mode="demo">Demo</button>
-                        <button type="button" class="seg-btn" data-mode="live">Live</button>
+                    <div class="segmented mode-switcher" id="modeSegmented" role="group" aria-label="Execution Mode">
+                        <button type="button" class="seg-btn seg-live active" data-mode="live"><span class="status-dot"></span>Live API</button>
+                        <button type="button" class="seg-btn seg-demo" data-mode="demo"><span class="status-dot"></span>Demo Mode</button>
                     </div>
                 </div>
 
@@ -112,6 +112,18 @@
             </header>
 
             <main class="canvas">
+                <!-- Context-Aware Live / Demo Guidance Banner -->
+                <div id="modeBanner" class="mode-banner mode-banner-warn">
+                    <div class="mode-banner-left">
+                        <span class="status-dot"></span>
+                        <span id="modeBannerText">Live API active — configure keys or switch to Demo Mode to test offline.</span>
+                    </div>
+                    <div class="mode-banner-actions">
+                        <button type="button" id="bannerOpenVaultBtn" class="btn btn-outline btn-sm">Add API Key</button>
+                        <button type="button" id="bannerSwitchModeBtn" class="btn btn-white btn-sm">Try Demo Mode</button>
+                    </div>
+                </div>
+
                 <!-- View 1: Telemetry Overview -->
                 <section class="tab-panel active" id="tab-overview">
                     <div class="kpi-strip">
@@ -317,13 +329,13 @@
                             <div class="field">
                                 <label for="auditLiveMode">Source Mode</label>
                                 <select id="auditLiveMode">
-                                    <option value="demo">Demo Simulator</option>
-                                    <option value="live">Live API (Bluesky / GitHub)</option>
+                                    <option value="live" selected>Live API (Bluesky / GitHub)</option>
+                                    <option value="demo">Demo Simulator (All Platforms)</option>
                                 </select>
                             </div>
                             <div class="field">
                                 <label for="auditLiveHandle">Target @Handle</label>
-                                <input type="text" id="auditLiveHandle" placeholder="e.g. karpathy.lab or bsky.app" value="karpathy_lab">
+                                <input type="text" id="auditLiveHandle" placeholder="e.g. bsky.app or karpathy_lab" value="bsky.app">
                             </div>
                             <div class="field align-end">
                                 <button type="button" id="runAuditLiveBtn" class="btn btn-white">Fetch &amp; Compare</button>

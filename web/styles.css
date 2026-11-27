@@ -333,9 +333,104 @@ code {
     gap: 2px;
 }
 
+.mode-switcher {
+    border-color: var(--border-strong);
+    padding: 3px;
+    gap: 3px;
+}
+
+.mode-switcher .seg-btn {
+    padding: 5px 12px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.mode-switcher .seg-live .status-dot {
+    background: var(--subtle);
+}
+
+.mode-switcher .seg-live.active {
+    background: rgba(34, 197, 94, 0.16);
+    border: 1px solid rgba(34, 197, 94, 0.45);
+    color: #86efac;
+}
+
+.mode-switcher .seg-live.active .status-dot {
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+}
+
+.mode-switcher .seg-demo .status-dot {
+    background: var(--subtle);
+}
+
+.mode-switcher .seg-demo.active {
+    background: rgba(96, 165, 250, 0.16);
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    color: #93c5fd;
+}
+
+.mode-switcher .seg-demo.active .status-dot {
+    background: var(--blue);
+    box-shadow: 0 0 8px rgba(96, 165, 250, 0.7);
+}
+
+.mode-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left-width: 3px;
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    font-size: 0.81rem;
+}
+
+.mode-banner-live {
+    border-left-color: var(--green);
+}
+
+.mode-banner-live .status-dot {
+    background: var(--green);
+}
+
+.mode-banner-warn {
+    border-left-color: var(--amber);
+}
+
+.mode-banner-warn .status-dot {
+    background: var(--amber);
+}
+
+.mode-banner-demo {
+    border-left-color: var(--blue);
+}
+
+.mode-banner-demo .status-dot {
+    background: var(--blue);
+}
+
+.mode-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex: 1;
+}
+
+.mode-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
 .seg-btn {
     background: transparent;
-    border: none;
+    border: 1px solid transparent;
     color: var(--muted);
     padding: 4px 9px;
     border-radius: 4px;
