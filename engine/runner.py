@@ -213,6 +213,7 @@ class RunController:
                     self.db.complete_frontier(item["id"], "pending")
                     break
 
+                src_norm = scored["normalized_handle"] or norm
                 inserted, _ = self.db.upsert_profile_if_new(self.run_id, scored)
                 if inserted:
                     self._set_worker(
@@ -233,15 +234,15 @@ class RunController:
                     added_edges = 0
                     for nb in neighbors:
                         nb_norm = normalize_handle(nb, self.config.platform)
-                        if not nb_norm or nb_norm == norm:
+                        if not nb_norm or nb_norm == src_norm or nb_norm == norm:
                             continue
-                        self.db.add_edge(self.run_id, norm, nb_norm)
+                        self.db.add_edge(self.run_id, src_norm, nb_norm)
                         added_new = self.db.enqueue_frontier(
                             self.run_id,
                             nb.lstrip("@"),
                             nb_norm,
                             depth=depth + 1,
-                            discovered_from=norm,
+                            discovered_from=src_norm,
                         )
                         if not added_new:
                             self.db.increment_duplicate_skipped(self.run_id, 1)

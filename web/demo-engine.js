@@ -61,7 +61,7 @@
             id: 'ai-ml',
             name: 'AI & Machine Learning',
             search_query: 'machine learning open source llm',
-            seeds: { x: ['karpathy_lab', 'hf_hub_sim', 'ml_systems_ro'], youtube: ['KarpathyLab', 'MlSystemsRo'], instagram: ['karpathy.lab', 'ml.systems.ro'], bluesky: ['bsky.app', 'huggingface.co'], github: ['torvalds', 'karpathy', 'rasbt'] },
+            seeds: { x: ['karpathy_lab', 'hf_hub_sim', 'ml_systems_ro'], youtube: ['AndrejKarpathy', '3blue1brown', 'TwoMinutePapers'], instagram: ['karpathy.lab', 'ml.systems.ro'], bluesky: ['bsky.app', 'huggingface.co'], github: ['torvalds', 'karpathy', 'rasbt'] },
             whitelist_keywords: ['machine learning', 'deep learning', 'ai', 'ml', 'llm', 'pytorch', 'transformers', 'nlp', 'computer vision', 'researcher', 'research', 'scientist', 'engineer', 'software', 'python', 'gpu', 'cuda', 'openai', 'anthropic', 'deepmind', 'models', 'agent', 'open source', 'neural', 'data science'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'airdrop', 'follow4follow', 'parody', 'dropshipping'],
             target_domains: ['github.com', 'huggingface.co', 'arxiv.org', 'kaggle.com', 'substack.com'],
@@ -72,7 +72,7 @@
             id: 'hardware-iot',
             name: 'Embedded & IoT Hardware',
             search_query: 'esp32 embedded iot hardware pcb',
-            seeds: { x: ['esp32_makers', 'pcb_workbench', 'iot_firmware'], youtube: ['Esp32Makers', 'PcbWorkbench'], instagram: ['esp32.makers', 'pcb.workbench'], bluesky: ['adafruit.com', 'hackaday.io'], github: ['espressif', 'adafruit', 'micropython'] },
+            seeds: { x: ['esp32_makers', 'pcb_workbench', 'iot_firmware'], youtube: ['AndreasSpiess', 'GreatScottLab', 'BenEater'], instagram: ['esp32.makers', 'pcb.workbench'], bluesky: ['adafruit.com', 'hackaday.io'], github: ['espressif', 'adafruit', 'micropython'] },
             whitelist_keywords: ['esp32', 'arduino', 'embedded', 'iot', 'firmware', 'pcb', 'stm32', 'soldering', 'sensor', 'robotics', 'hardware', 'mqtt', 'kicad', 'microcontroller', 'fpga', 'electronics', 'c++', 'linux', 'maker'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody', 'spam'],
             target_domains: ['github.com', 'hackaday.io', 'wokwi.com', 'oshpark.com', 'youtube.com'],
@@ -83,7 +83,7 @@
             id: 'indie-dev',
             name: 'Indie Software & Open Source',
             search_query: 'open source developer fullstack systems',
-            seeds: { x: ['systems_cli', 'backend_craft', 'web_perf_lab'], youtube: ['SystemsCli', 'BackendCraft'], instagram: ['systems.cli', 'backend.craft'], bluesky: ['pfrazee.com', 'simonwillison.net'], github: ['tiangolo', 'pallets', 'mitsuhiko'] },
+            seeds: { x: ['systems_cli', 'backend_craft', 'web_perf_lab'], youtube: ['Fireship', 'Computerphile', 'ByteByteGo'], instagram: ['systems.cli', 'backend.craft'], bluesky: ['pfrazee.com', 'simonwillison.net'], github: ['tiangolo', 'pallets', 'mitsuhiko'] },
             whitelist_keywords: ['open source', 'developer', 'engineer', 'backend', 'python', 'rust', 'java', 'spring boot', 'postgresql', 'docker', 'linux', 'fullstack', 'cli', 'software', 'systems', 'compiler', 'kernel', 'typescript', 'go', 'c++', 'founder', 'maintainer'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'airdrop', 'dropshipping', 'follow4follow', 'parody'],
             target_domains: ['github.com', 'gitlab.com', 'substack.com', 'dev.to'],
@@ -94,7 +94,7 @@
             id: 'robotics',
             name: 'Robotics & Mechatronics',
             search_query: 'robotics ros2 mechatronics autonomous',
-            seeds: { x: ['ros2_control', 'ftc_chassis_lab', 'mechatronics_ro'], youtube: ['Ros2Control', 'FtcChassisLab'], instagram: ['ros2.control', 'ftc.chassis.lab'], bluesky: ['bsky.app'], github: ['ros2', 'gazebosim', 'FIRST-Tech-Challenge'] },
+            seeds: { x: ['ros2_control', 'ftc_chassis_lab', 'mechatronics_ro'], youtube: ['BostonDynamics', 'StuffMadeHere', 'JamesBruton'], instagram: ['ros2.control', 'ftc.chassis.lab'], bluesky: ['bsky.app'], github: ['ros2', 'gazebosim', 'FIRST-Tech-Challenge'] },
             whitelist_keywords: ['robotics', 'mechatronics', 'ros2', 'ftc', 'cad', 'actuator', 'control', 'kinematics', 'autonomous', 'slam', 'lidar', 'servo', 'ros', 'embedded', 'simulation', 'perception', 'engineer'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody'],
             target_domains: ['github.com', 'hackaday.io', 'grabcad.com', 'youtube.com'],
@@ -105,7 +105,7 @@
             id: 'tech-creators',
             name: 'Technical Educators & Creators',
             search_query: 'coding tutorials software architecture creator',
-            seeds: { x: ['dev_educators', 'algo_visuals', 'systems_digest'], youtube: ['DevEducators', 'AlgoVisuals'], instagram: ['dev.educators', 'algo.visuals'], bluesky: ['simonwillison.net', 'bsky.app'], github: ['3b1b', 'TheAlgorithms', 'codecrafters-io'] },
+            seeds: { x: ['dev_educators', 'algo_visuals', 'systems_digest'], youtube: ['3blue1brown', 'Fireship', 'Veritasium'], instagram: ['dev.educators', 'algo.visuals'], bluesky: ['simonwillison.net', 'bsky.app'], github: ['3b1b', 'TheAlgorithms', 'codecrafters-io'] },
             whitelist_keywords: ['tutorial', 'creator', 'engineering', 'educator', 'workshop', 'architecture', 'deep dive', 'youtube', 'newsletter', 'hackathon', 'coding', 'developer', 'author', 'speaker', 'open source', 'blog'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody', 'clickbait'],
             target_domains: ['youtube.com', 'github.com', 'substack.com', 'medium.com'],
@@ -116,7 +116,7 @@
             id: 'custom',
             name: 'Custom Search & Rules',
             search_query: 'software engineering',
-            seeds: { x: ['karpathy_lab'], youtube: ['KarpathyLab'], instagram: ['karpathy.lab'], bluesky: ['bsky.app'], github: ['torvalds'] },
+            seeds: { x: ['karpathy_lab'], youtube: ['Fireship'], instagram: ['karpathy.lab'], bluesky: ['bsky.app'], github: ['torvalds'] },
             whitelist_keywords: ['engineering', 'software', 'open source'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'spam'],
             target_domains: ['github.com'],
@@ -331,6 +331,22 @@
         };
     }
 
+    const YT_DEMO_ALIASES = {
+        AndrejKarpathy: 'karpathy_lab',
+        '3blue1brown': 'algo_visuals',
+        TwoMinutePapers: 'arxiv_digest',
+        AndreasSpiess: 'esp32_makers',
+        GreatScottLab: 'pcb_workbench',
+        BenEater: 'solder_bench',
+        Fireship: 'web_perf_lab',
+        Computerphile: 'systems_cli',
+        ByteByteGo: 'backend_craft',
+        BostonDynamics: 'ros2_control',
+        StuffMadeHere: 'mechatronics_ro',
+        JamesBruton: 'ftc_chassis_lab',
+        Veritasium: 'dev_educators'
+    };
+
     function buildGraphForPlatform(plat) {
         const map = {};
         for (const [base, name, bio, followers, ext, nb] of NODES) {
@@ -345,6 +361,18 @@
                 profile_url: profileUrl(h, plat),
                 following: nb.map(n => mapHandle(n, plat))
             };
+        }
+        if (plat === 'youtube') {
+            for (const [alias, baseTarget] of Object.entries(YT_DEMO_ALIASES)) {
+                const targetKey = mapHandle(baseTarget, plat).toLowerCase();
+                if (map[targetKey] && !map[alias.toLowerCase()]) {
+                    map[alias.toLowerCase()] = {
+                        ...map[targetKey],
+                        handle: alias,
+                        profile_url: profileUrl(alias, plat)
+                    };
+                }
+            }
         }
         return map;
     }

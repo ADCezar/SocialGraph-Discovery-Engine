@@ -15,7 +15,7 @@ PRESETS: List[Dict[str, Any]] = [
         "search_query": "machine learning open source llm",
         "seeds": {
             "x": ["karpathy_lab", "hf_hub_sim", "ml_systems_ro"],
-            "youtube": ["DeepLearningLab", "AppliedMLStudio", "NeuralSystems"],
+            "youtube": ["AndrejKarpathy", "3blue1brown", "TwoMinutePapers"],
             "instagram": ["ai.research.daily", "ml_engineering_hub", "vision_models"],
             "bluesky": ["bsky.app", "huggingface.co", "jay.bsky.team"],
             "github": ["torvalds", "karpathy", "rasbt"],
@@ -67,7 +67,7 @@ PRESETS: List[Dict[str, Any]] = [
         "search_query": "esp32 embedded iot hardware pcb",
         "seeds": {
             "x": ["esp32_makers", "pcb_workbench", "iot_firmware"],
-            "youtube": ["EmbeddedLabNotes", "SensorHardwareTV", "SolderBench"],
+            "youtube": ["AndreasSpiess", "GreatScottLab", "BenEater"],
             "instagram": ["esp32.workbench", "pcb_prototyping", "iot_sensors"],
             "bluesky": ["adafruit.com", "hackaday.io"],
             "github": ["espressif", "adafruit", "micropython"],
@@ -112,7 +112,7 @@ PRESETS: List[Dict[str, Any]] = [
         "search_query": "open source developer fullstack systems",
         "seeds": {
             "x": ["systems_cli", "backend_craft", "web_perf_lab"],
-            "youtube": ["SystemsCraft", "CodeArchNotes", "BackendForge"],
+            "youtube": ["Fireship", "Computerphile", "ByteByteGo"],
             "instagram": ["clean.code.notes", "devops_workbench", "indie_builder"],
             "bluesky": ["pfrazee.com", "simonwillison.net"],
             "github": ["tiangolo", "pallets", "mitsuhiko"],
@@ -160,7 +160,7 @@ PRESETS: List[Dict[str, Any]] = [
         "search_query": "robotics ros2 mechatronics autonomous",
         "seeds": {
             "x": ["ros2_control", "ftc_chassis_lab", "mechatronics_ro"],
-            "youtube": ["MechatronicsLab", "AutonomousRover", "CADRobotics"],
+            "youtube": ["BostonDynamics", "StuffMadeHere", "JamesBruton"],
             "instagram": ["ftc.build.log", "robotics_cad", "servo_kinematics"],
             "bluesky": ["openrobotics.org", "bsky.app"],
             "github": ["ros2", "gazebosim", "FIRST-Tech-Challenge"],
@@ -202,7 +202,7 @@ PRESETS: List[Dict[str, Any]] = [
         "search_query": "coding tutorials software architecture creator",
         "seeds": {
             "x": ["dev_educators", "algo_visuals", "systems_digest"],
-            "youtube": ["AppliedSystems", "ByteDiagrams", "HardwareExplained"],
+            "youtube": ["3blue1brown", "Fireship", "Veritasium"],
             "instagram": ["tech.diagrams", "cs_visual_notes", "devtools_hub"],
             "bluesky": ["simonwillison.net", "bsky.app"],
             "github": ["3b1b", "TheAlgorithms", "codecrafters-io"],
@@ -244,7 +244,7 @@ PRESETS: List[Dict[str, Any]] = [
         "search_query": "software engineering",
         "seeds": {
             "x": ["karpathy_lab"],
-            "youtube": ["DeepLearningLab"],
+            "youtube": ["Fireship"],
             "instagram": ["ai.research.daily"],
             "bluesky": ["bsky.app"],
             "github": ["torvalds"],

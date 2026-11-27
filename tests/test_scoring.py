@@ -4,8 +4,11 @@ import unittest
 
 from unittest.mock import patch
 
+from connectors.demo import DemoConnector
 from connectors.github_conn import GitHubConnector
-from engine.models import DiscoveryConfig
+from connectors.youtube import YouTubeConnector
+from engine.models import CredentialSlot, DiscoveryConfig
+from engine.presets import get_preset
 from engine.scoring import normalize_handle, score_profile
 
 
@@ -159,6 +162,69 @@ class TestScoringAndNormalization(unittest.TestCase):
             cfg_no_amb,
         )
         self.assertEqual(direct_approved["status"], "approved")
+
+    def test_youtube_connector_enrichment_neighbors_and_demo_presets(self) -> None:
+        yt = YouTubeConnector()
+        slot = CredentialSlot(id="yt1", platform="youtube", label="YT", token="fake-key")
+
+        seed_id = "UCabcdefghijklmnopqrst01"
+        neighbor_id = "UCzzzzzzzzzzzzzzzzzzzz02"
+        related_id = "UCyyyyyyyyyyyyyyyyyyyy03"
+
+        def fake_yt_get(endpoint, params, ignore_forbidden_reasons=()):
+            if endpoint == "channels":
+                if params.get("forHandle") == "@fireship":
+                    return {
+                        "items": [
+                            {
+                                "id": seed_id,
+                                "snippet": {
+                                    "customUrl": "@Fireship",
+                                    "title": "Fireship",
+                                    "description": "High-intensity software tutorials https://fireship.io check @ByteByteGo",
+                                },
+                                "statistics": {"subscriberCount": "3400000"},
+                                "topicDetails": {"topicCategories": ["https://en.wikipedia.org/wiki/Software_engineering"]},
+                                "brandingSettings": {"channel": {"keywords": "javascript software developer coding"}},
+                            }
+                        ]
+                    }
+                ids_param = str(params.get("id") or "")
+                batch_items = []
+                if neighbor_id in ids_param:
+                    batch_items.append({"id": neighbor_id, "snippet": {"customUrl": "@Computerphile", "title": "Computerphile"}})
+                if related_id in ids_param:
+                    batch_items.append({"id": related_id, "snippet": {"customUrl": "@TwoMinutePapers", "title": "Two Minute Papers"}})
+                return {"items": batch_items}
+
+            if endpoint == "channelSections":
+                return {"items": [{"contentDetails": {"channels": [neighbor_id]}}]}
+            if endpoint == "subscriptions":
+                # Simulate 403 subscriptionForbidden handled silently when ignored
+                self.assertIn("subscriptionForbidden", ignore_forbidden_reasons)
+                return {}
+            if endpoint == "search":
+                return {"items": [{"id": {"channelId": related_id}}]}
+            return {}
+
+        with patch.object(yt, "_yt_get", side_effect=fake_yt_get):
+            prof = yt.fetch_profile("Fireship", slot=slot)
+            self.assertIsNotNone(prof)
+            self.assertIn("Software engineering", prof["bio"])
+            self.assertEqual(prof["external_url"], "https://fireship.io")
+
+            neighbors = yt.fetch_following("Fireship", limit=6, slot=slot)
+            self.assertIn("Computerphile", neighbors)
+            self.assertIn("ByteByteGo", neighbors)
+            self.assertIn("TwoMinutePapers", neighbors)
+            self.assertFalse(any(n.startswith("UC") for n in neighbors))
+
+        # Real YouTube preset seeds resolve cleanly in DemoConnector as well
+        demo_yt = DemoConnector("youtube")
+        indie = get_preset("indie-dev")
+        for seed in indie["seeds"]["youtube"]:
+            dprof = demo_yt.fetch_profile(seed)
+            self.assertIsNotNone(dprof, f"Demo YouTube seed '{seed}' should resolve cleanly")
 
 
 if __name__ == "__main__":

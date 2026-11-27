@@ -92,6 +92,19 @@ def build_platform_demo_graph(platform: str) -> Dict[str, Dict]:
 
     # Also register preset aliases cleanly so all preset seed names resolve reliably
     alias_map = {
+        "AndrejKarpathy": "karpathy_lab",
+        "3blue1brown": "algo_visuals",
+        "TwoMinutePapers": "arxiv_digest",
+        "AndreasSpiess": "esp32_makers",
+        "GreatScottLab": "pcb_workbench",
+        "BenEater": "solder_bench",
+        "Fireship": "web_perf_lab",
+        "Computerphile": "systems_cli",
+        "ByteByteGo": "backend_craft",
+        "BostonDynamics": "ros2_control",
+        "StuffMadeHere": "mechatronics_ro",
+        "JamesBruton": "ftc_chassis_lab",
+        "Veritasium": "dev_educators",
         "DeepLearningLab": "karpathy_lab",
         "AppliedMLStudio": "ml_systems_ro",
         "NeuralSystems": "vision_craft",
