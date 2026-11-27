@@ -1,6 +1,6 @@
 /* Browser fallback & static GitHub Pages engine:
    - Live ATProto Bluesky discovery + followers/following audit directly in browser
-   - Live GitHub public REST followers/following audit
+   - Live GitHub public REST discovery + followers/following audit directly in browser
    - Deterministic multi-platform Demo Simulator (X, YouTube, Instagram, Bluesky, GitHub)
    - Full client-side scoring, ambiguous-name Triage Queue, CSV/JSON Deduplicator & Relationship Audit */
 
@@ -331,20 +331,49 @@
         };
     }
 
-    const YT_DEMO_ALIASES = {
-        AndrejKarpathy: 'karpathy_lab',
-        '3blue1brown': 'algo_visuals',
-        TwoMinutePapers: 'arxiv_digest',
-        AndreasSpiess: 'esp32_makers',
-        GreatScottLab: 'pcb_workbench',
-        BenEater: 'solder_bench',
-        Fireship: 'web_perf_lab',
-        Computerphile: 'systems_cli',
-        ByteByteGo: 'backend_craft',
-        BostonDynamics: 'ros2_control',
-        StuffMadeHere: 'mechatronics_ro',
-        JamesBruton: 'ftc_chassis_lab',
-        Veritasium: 'dev_educators'
+    const PLATFORM_DEMO_ALIASES = {
+        youtube: {
+            AndrejKarpathy: 'karpathy_lab',
+            '3blue1brown': 'algo_visuals',
+            TwoMinutePapers: 'arxiv_digest',
+            AndreasSpiess: 'esp32_makers',
+            GreatScottLab: 'pcb_workbench',
+            BenEater: 'solder_bench',
+            Fireship: 'web_perf_lab',
+            Computerphile: 'systems_cli',
+            ByteByteGo: 'backend_craft',
+            BostonDynamics: 'ros2_control',
+            StuffMadeHere: 'mechatronics_ro',
+            JamesBruton: 'ftc_chassis_lab',
+            Veritasium: 'dev_educators'
+        },
+        github: {
+            torvalds: 'systems_cli',
+            karpathy: 'karpathy_lab',
+            rasbt: 'hf_hub_sim',
+            espressif: 'esp32_makers',
+            adafruit: 'pcb_workbench',
+            micropython: 'iot_firmware',
+            tiangolo: 'backend_craft',
+            pallets: 'clean_code_notes',
+            mitsuhiko: 'systems_cli',
+            ros2: 'ros2_control',
+            gazebosim: 'ftc_chassis_lab',
+            'FIRST-Tech-Challenge': 'mechatronics_ro',
+            '3b1b': 'algo_visuals',
+            TheAlgorithms: 'dev_educators',
+            'codecrafters-io': 'systems_digest'
+        },
+        bluesky: {
+            'bsky.app': 'karpathy_lab',
+            'huggingface.co': 'hf_hub_sim',
+            'jay.bsky.team': 'ml_systems_ro',
+            'adafruit.com': 'esp32_makers',
+            'hackaday.io': 'pcb_workbench',
+            'pfrazee.com': 'systems_cli',
+            'simonwillison.net': 'dev_educators',
+            'openrobotics.org': 'ros2_control'
+        }
     };
 
     function buildGraphForPlatform(plat) {
@@ -362,8 +391,9 @@
                 following: nb.map(n => mapHandle(n, plat))
             };
         }
-        if (plat === 'youtube') {
-            for (const [alias, baseTarget] of Object.entries(YT_DEMO_ALIASES)) {
+        const aliases = PLATFORM_DEMO_ALIASES[plat];
+        if (aliases) {
+            for (const [alias, baseTarget] of Object.entries(aliases)) {
                 const targetKey = mapHandle(baseTarget, plat).toLowerCase();
                 if (map[targetKey] && !map[alias.toLowerCase()]) {
                     map[alias.toLowerCase()] = {
@@ -680,8 +710,46 @@
         return (d.followers || []).map(f => f.handle).filter(Boolean);
     }
 
+    const GH_HEADERS = { Accept: 'application/vnd.github+json' };
+
+    function checkGitHubRateLimit(resp) {
+        if (resp.status === 403 || resp.status === 429) {
+            throw new Error('GitHub public rate limit (60 req/hr) reached — clone & run locally with a GitHub PAT in Vault for 5,000 req/hr.');
+        }
+    }
+
+    async function fetchGitHubProfile(handle) {
+        const norm = normalizeHandle(handle);
+        if (!norm) return null;
+        const resp = await fetch(`https://api.github.com/users/${encodeURIComponent(norm)}`, { headers: GH_HEADERS });
+        checkGitHubRateLimit(resp);
+        if (!resp.ok) return null;
+        const d = await resp.json();
+        let blog = String(d.blog || '').trim();
+        if (blog && !/^https?:\/\//i.test(blog)) blog = `https://${blog}`;
+        const bioParts = [];
+        const rawBio = String(d.bio || '').trim();
+        if (rawBio) bioParts.push(rawBio);
+        const company = String(d.company || '').trim();
+        if (company) bioParts.push(`Company: ${company}`);
+        const location = String(d.location || '').trim();
+        if (location) bioParts.push(`Location: ${location}`);
+        if (typeof d.public_repos === 'number' && d.public_repos > 0) bioParts.push(`${d.public_repos} public repos`);
+        return {
+            platform: 'github',
+            handle: d.login || norm,
+            display_name: d.name || d.login || norm,
+            bio: bioParts.join(' · '),
+            followers: d.followers,
+            external_url: blog,
+            profile_url: d.html_url || `https://github.com/${norm}`
+        };
+    }
+
     async function fetchGitHubList(handle, edgeType, limit) {
-        const resp = await fetch(`https://api.github.com/users/${encodeURIComponent(handle)}/${edgeType}?per_page=${limit}`);
+        const perPage = Math.max(1, Math.min(100, limit || 12));
+        const resp = await fetch(`https://api.github.com/users/${encodeURIComponent(handle)}/${edgeType}?per_page=${perPage}`, { headers: GH_HEADERS });
+        checkGitHubRateLimit(resp);
         if (!resp.ok) throw new Error(`GitHub HTTP ${resp.status}`);
         const d = await resp.json();
         return Array.isArray(d) ? d.map(u => u.login).filter(Boolean) : [];
@@ -704,6 +772,7 @@
         const cfg = rec.run.config;
         const demoGraph = buildGraphForPlatform(cfg.platform);
         const liveBsky = cfg.platform === 'bluesky' && cfg.mode === 'live';
+        const liveGitHub = cfg.platform === 'github' && cfg.mode === 'live';
 
         if (!rec.frontier.length && !rec.seenFrontier.size) {
             const seeds = (cfg.seed_handles && cfg.seed_handles.length)
@@ -721,7 +790,7 @@
         rec.run.status = 'running';
         addLog(rec, 'INFO', 'browser-orch', `Started ${cfg.platform.toUpperCase()} (${cfg.mode.toUpperCase()}) with ${cfg.workers} async worker(s).`);
         rec.workers = Array.from({ length: cfg.workers }, (_, i) => ({
-            worker_id: `worker-${i + 1}`, state: 'idle', current_handle: '', processed_count: 0, slot_label: liveBsky ? 'public-atproto' : 'browser-sim'
+            worker_id: `worker-${i + 1}`, state: 'idle', current_handle: '', processed_count: 0, slot_label: liveBsky ? 'public-atproto' : (liveGitHub ? 'github-public' : 'browser-sim')
         }));
         let activeWorkers = cfg.workers;
 
@@ -739,7 +808,9 @@
                 w.state = 'fetching';
                 w.current_handle = item.norm;
                 try {
-                    const raw = liveBsky ? await fetchBlueskyProfile(item.handle) : (demoGraph[item.norm] || null);
+                    const raw = liveBsky
+                        ? await fetchBlueskyProfile(item.handle)
+                        : (liveGitHub ? await fetchGitHubProfile(item.handle) : (demoGraph[item.norm] || null));
                     rec.run.total_processed += 1;
                     if (raw) {
                         const scored = scoreProfile({ ...raw, depth: item.depth, discovered_from: item.from }, cfg);
@@ -750,7 +821,11 @@
                             w.processed_count += 1;
                             addLog(rec, 'INFO', w.worker_id, `Saved @${scored.normalized_handle} [score=${scored.score}, status=${scored.status}]`);
                             if (item.depth < cfg.max_depth) {
-                                const neighbors = liveBsky ? await fetchBlueskyFollowing(item.handle, cfg.max_following_per_node) : (demoGraph[item.norm]?.following || []).slice(0, cfg.max_following_per_node);
+                                const neighbors = liveBsky
+                                    ? await fetchBlueskyFollowing(item.handle, cfg.max_following_per_node)
+                                    : (liveGitHub
+                                        ? await fetchGitHubList(item.norm, 'following', cfg.max_following_per_node)
+                                        : (demoGraph[item.norm]?.following || []).slice(0, cfg.max_following_per_node));
                                 for (const nb of neighbors) {
                                     const nbNorm = normalizeHandle(nb);
                                     if (!nbNorm || nbNorm === item.norm) continue;

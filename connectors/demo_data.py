@@ -135,6 +135,31 @@ def build_platform_demo_graph(platform: str) -> Dict[str, Dict]:
         "tech.diagrams": "algo_visuals",
         "cs_visual_notes": "dev_educators",
         "devtools_hub": "systems_digest",
+        # GitHub preset seeds
+        "torvalds": "systems_cli",
+        "karpathy": "karpathy_lab",
+        "rasbt": "hf_hub_sim",
+        "espressif": "esp32_makers",
+        "adafruit": "pcb_workbench",
+        "micropython": "iot_firmware",
+        "tiangolo": "backend_craft",
+        "pallets": "clean_code_notes",
+        "mitsuhiko": "systems_cli",
+        "ros2": "ros2_control",
+        "gazebosim": "ftc_chassis_lab",
+        "FIRST-Tech-Challenge": "mechatronics_ro",
+        "3b1b": "algo_visuals",
+        "TheAlgorithms": "dev_educators",
+        "codecrafters-io": "systems_digest",
+        # Bluesky preset seeds
+        "bsky.app": "karpathy_lab",
+        "huggingface.co": "hf_hub_sim",
+        "jay.bsky.team": "ml_systems_ro",
+        "adafruit.com": "esp32_makers",
+        "hackaday.io": "pcb_workbench",
+        "pfrazee.com": "systems_cli",
+        "simonwillison.net": "dev_educators",
+        "openrobotics.org": "ros2_control",
     }
 
     for base_h, name, bio, followers, ext_url, neighbors in _BLUEPRINT_NODES:

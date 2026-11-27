@@ -1076,6 +1076,13 @@ input[type="range"] {
     color: var(--muted);
 }
 
+.callout-warn {
+    border-color: rgba(234, 179, 8, 0.35);
+    border-left-color: #eab308;
+    background: rgba(234, 179, 8, 0.06);
+    color: #fef08a;
+}
+
 .review-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));

@@ -179,7 +179,8 @@
         credToken: $('credTokenInput'),
         credExtraField: $('credExtraField'),
         credExtra: $('credExtraInput'),
-        credBody: $('credTableBody')
+        credBody: $('credTableBody'),
+        vaultCallout: $('vaultCallout')
     };
 
     function splitCsvList(text) {
@@ -349,7 +350,11 @@
 
         if (!platMeta.requires_auth_live) {
             els.modeBanner.className = 'mode-banner mode-banner-live';
-            els.modeBannerText.textContent = `Live API ready on ${platName} — public endpoints active with zero API keys needed. Press Start to query live accounts, or use Demo Mode to test offline.`;
+            if (!appState.backendOnline && appState.platform === 'github') {
+                els.modeBannerText.textContent = 'Live API ready on GitHub (Browser Mode) — public REST endpoints active (60 req/hr unauthenticated). For 5,000 req/hr with a PAT and SQLite persistence, clone and run locally.';
+            } else {
+                els.modeBannerText.textContent = `Live API ready on ${platName} — public endpoints active with zero API keys needed. Press Start to query live accounts, or use Demo Mode to test offline.`;
+            }
             els.bannerOpenVaultBtn.classList.add('hidden');
             els.bannerSwitchModeBtn.textContent = 'Try Demo Mode';
             els.bannerSwitchModeBtn.className = 'btn btn-outline btn-sm';
@@ -358,7 +363,7 @@
 
         if (!appState.backendOnline) {
             els.modeBanner.className = 'mode-banner mode-banner-warn';
-            els.modeBannerText.textContent = `Live API on ${platName} requires the local Python/Docker backend. Switch to Bluesky for key-free browser live mode, or click Demo Mode to test right away.`;
+            els.modeBannerText.textContent = `Live API on ${platName} requires the local Python/Docker backend. Switch to Bluesky or GitHub for key-free browser live mode, or click Demo Mode to test right away.`;
             els.bannerOpenVaultBtn.classList.add('hidden');
             els.bannerSwitchModeBtn.textContent = 'Try Demo Mode';
             els.bannerSwitchModeBtn.className = 'btn btn-white btn-sm';
@@ -1662,6 +1667,10 @@
         } else {
             els.runtimeBadge.innerHTML = '<span class="status-dot dot-blue"></span><span>BROWSER DEMO</span>';
             appState.meta = window.SocialGraphDemoEngine.getMeta();
+            if (els.vaultCallout) {
+                els.vaultCallout.classList.add('callout-warn');
+                els.vaultCallout.innerHTML = '<strong>Static Browser Demo (GitHub Pages):</strong> This hosted preview runs entirely in your browser with no backend server. Keys entered here are <strong>masked in temporary RAM only (<code>••••abcd</code>)</strong>, immediately discarded (never sent over the network or saved to <code>localStorage</code>), and cleared on reload. To run full authenticated Live API crawls (X, YouTube, Instagram, GitHub PAT) with persistent SQLite storage, clone the repository and run <code>python app.py</code> or <code>docker compose up</code> locally.';
+            }
         }
 
         renderPresetOptions(appState.meta.presets[0]?.id || 'ai-ml');

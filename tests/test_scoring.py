@@ -8,7 +8,7 @@ from connectors.demo import DemoConnector
 from connectors.github_conn import GitHubConnector
 from connectors.youtube import YouTubeConnector
 from engine.models import CredentialSlot, DiscoveryConfig
-from engine.presets import get_preset
+from engine.presets import get_preset, list_presets
 from engine.scoring import normalize_handle, score_profile
 
 
@@ -225,6 +225,20 @@ class TestScoringAndNormalization(unittest.TestCase):
         for seed in indie["seeds"]["youtube"]:
             dprof = demo_yt.fetch_profile(seed)
             self.assertIsNotNone(dprof, f"Demo YouTube seed '{seed}' should resolve cleanly")
+
+    def test_all_preset_seeds_resolve_across_all_platforms_in_demo_mode(self) -> None:
+        platforms = ("x", "youtube", "instagram", "bluesky", "github")
+        connectors = {plat: DemoConnector(plat) for plat in platforms}
+        for preset in list_presets():
+            for plat in platforms:
+                seeds = preset.get("seeds", {}).get(plat, [])
+                self.assertGreater(len(seeds), 0, f"{preset['id']}/{plat} should have default seeds")
+                for seed in seeds:
+                    prof = connectors[plat].fetch_profile(seed)
+                    self.assertIsNotNone(
+                        prof,
+                        f"DemoConnector('{plat}').fetch_profile('{seed}') failed for preset '{preset['id']}'",
+                    )
 
 
 if __name__ == "__main__":

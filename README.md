@@ -2,7 +2,13 @@
 
 A modular, multi-platform **Social Graph Discovery, Relationship Audit, Scoring & Deduplication Workbench** styled in a **Vercel Minimalist Dark × OSINT** aesthetic and built with **Python 3, SQLite (WAL), vanilla HTML5/CSS3/JS, and Docker**, including a full client-side Live Demo deployable directly on GitHub Pages.
 
-🌐 **Live Demo:** [https://adcezar.github.io/SocialGraph-Discovery-Engine/](https://adcezar.github.io/SocialGraph-Discovery-Engine/)
+🌐 **Live Demo (Static Browser Preview):** [https://adcezar.github.io/SocialGraph-Discovery-Engine/](https://adcezar.github.io/SocialGraph-Discovery-Engine/)
+
+> [!IMPORTANT]
+> **Hosted Demo vs. Full Local App:** The GitHub Pages link above is a **static browser-only demo** with no Python server or SQLite database running behind it, so it does **not** include the full authenticated backend feature set:
+> - **Included in the Hosted Demo:** Offline **Demo Mode** across all 5 platforms, key-free browser **Live Discovery & Live Audit** on **Bluesky** and **GitHub** (60 req/hr), 100% client-side **Relationship Audit** on Instagram JSON/HTML exports (files stay strictly in your browser), and the **CSV/JSON Deduplicator**.
+> - **Requires Local Setup:** Authenticated Live API crawls (**X / Twitter**, **YouTube Data API v3**, **Instagram Graph API**, or authenticated **GitHub PAT** for 5,000 req/hr), persistent **SQLite** run history/follower snapshots, and local **Credential Vault** storage. *(Any key entered into Credential Vault on the hosted GitHub Pages preview is masked in temporary RAM only as `••••abcd` and immediately discarded — never transmitted or saved.)*
+> - **For the full application**, pull/clone this repository and run `python app.py` or `docker compose up` locally — see [Quick Start](#quick-start).
 
 > **Design & Compliance Philosophy:** Built strictly around **official REST/Graph APIs** and user-provided **official data exports** (no cookie hijacking, headless browser automation, or anti-bot evasion). Every sensitive API token stays strictly local and is masked across both UI and HTTP responses.
 
