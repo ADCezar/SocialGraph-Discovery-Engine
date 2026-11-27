@@ -18,6 +18,53 @@ A modular, multi-platform **Social Graph Discovery, Relationship Audit, Scoring 
 
 ---
 
+## How It Works (Under the Hood)
+
+The engine operates as a breadth-first search (**BFS**) graph crawler paired with a deterministic scoring pipeline and a persistent SQLite WAL state machine:
+
+```mermaid
+flowchart LR
+    A["Seeds or Search Query"] --> B[("SQLite WAL Frontier")]
+    B --> C["1-8 Parallel Workers"]
+    C --> D["Credential Pool Rotation"]
+    D --> E["Platform Connectors"]
+    E --> F["Weighted Scorer & Ambiguity Triage"]
+    F --> G[("Profiles & Edges DB")]
+    G --> H{"Depth < Max Depth?"}
+    H -- "Yes (Enqueue Neighbors)" --> B
+    H -- "No / Done" --> I["Entities, Triage, Graph & Master Export"]
+```
+
+### Step 1 — Seeding & Fallback Search
+- **Explicit Seeds (`depth = 0`):** Every `@handle` or profile URL entered in **Configure Run** is stripped down to a canonical handle (`normalize_handle`) and queued in the `frontier` table at `depth = 0`.
+- **Automatic Fallback Search:** If `seed_handles` is left empty, the orchestrator calls `connector.search_seeds(search_query, limit=5)` before launching workers, automatically seeding the queue with top accounts matching your niche query.
+
+### Step 2 — Multi-Worker BFS Frontier & Rate-Limit Pacing
+- **Thread-Safe Work Queue (`storage/db.py`):** Workers call `claim_next_frontier()`, atomically locking the next `pending` item ordered by `depth ASC, id ASC` (`in_progress`). On clean **Pause**, **Stop**, or interruption, `reset_in_progress_frontier()` safely restores incomplete nodes back to `pending`.
+- **Configurable Parallelism & Delay (`engine/runner.py`):** Spawn **1–8 concurrent threads**, each waiting a randomized interruptible jitter (`[interval_min, interval_max]`) between node fetches to avoid burst traffic.
+- **Credential Rotation & Cooldowns (`engine/credentials.py`):** Workers pull the next healthy token via `acquire_slot(platform)`. If an upstream API responds with HTTP `429` or `quotaExceeded` / `x-rate-limit-reset`, the orchestrator calls `mark_rate_limited()` to park only that key on timed cooldown and immediately fails over to the remaining keys in the pool.
+
+### Step 3 — How New Accounts Are Discovered Per Platform
+
+| Platform | Profile Fetch Strategy | How Neighbor Accounts (`depth + 1`) Are Discovered |
+| :--- | :--- | :--- |
+| **GitHub** | `GET /users/{login}` enriched with `bio`, `company`, `location`, `public_repos` & external `blog` | Traverses `GET /users/{login}/following` (plus `followers` for Live Audit). |
+| **Bluesky** | Keyless ATProto `app.bsky.actor.getProfile` + extracted bio links | Traverses `app.bsky.graph.getFollows` (plus `getFollowers` for Live Audit). |
+| **YouTube** | `channels.list` (`snippet, statistics, topicDetails, brandingSettings`) + `forHandle` / search resolution | **4-stage cascade:** `channelSections` featured channels → public `subscriptions` (silently skipping `403 subscriptionForbidden`) → explicit `@handle` mentions in description → quota-safe related-channel `search` fallback (capped at **6** calls per run), then **1-unit batch resolution** (`channels.list?id=...`) turning up to 50 `UC...` IDs into readable `@handles`. |
+| **X / Twitter** | Official API v2 user lookup (`public_metrics`, bio URLs, description) | Traverses `GET /2/users/:id/following` (Tier-dependent entitlement). |
+| **Instagram** | Meta Graph Business Discovery (`biography`, `followers_count`, `website`) | Extracts creator/collaborator `@mentions` from public bios (or offline archive diffing). |
+
+### Step 4 — Deduplication, Hub Centrality & Zero-Quota Re-Scoring
+- **Atomic Deduplication:** Both `frontier` (`UNIQUE(run_id, normalized_handle)`) and `profiles` (`UNIQUE(run_id, platform, normalized_handle)`) enforce uniqueness at the SQLite constraint level, incrementing `duplicates_skipped` whenever parallel workers encounter an already-indexed account across overlapping friend graphs.
+- **Hub Influence (`in_degree`):** Every discovered link (`source -> target`) is stored in `edges`. SQL queries join distinct inbound edge counts per handle so mutually followed community hubs receive **`Hub ×N`** badges, dedicated **`Sort: Hub Influence ↓`** ranking, and larger cyan-ringed nodes on the Graph Topology canvas.
+- **Triage & Zero-Quota `Re-score Run`:** Borderline scores or ambiguous unisex/suffix accounts go to **Triage Queue** for keyboard/bulk resolution. Updating whitelist/blacklist keywords or thresholds and pressing **`Re-score Run`** re-evaluates all cached SQLite profiles locally with **0 extra external API calls**, while **Cross-Run Master Deduplication** (`GET /api/runs/master`) merges unique approved leads across every saved run.
+
+### Step 5 — Relationship Audit & Browser-Only GitHub Pages Parity
+- **Set Difference & Historical Snapshots (`engine/relationships.py`):** Normalizes handles (`/_u/`, full URLs, legacy `value`, modern `entry.title`, multi-file JSONs, HTML exports, or CSVs) into `Mutuals`, `Fans Only`, and `Not Following Back`, computes `Follow-Back Ratio (%)`, filters by `Keep`/`Mute`/follow-age, and compares against any saved SQLite snapshot to pinpoint `Unfollowers Since Snapshot`.
+- **Seamless Static Fallback (`web/demo-engine.js`):** On boot, the frontend pings `GET /api/health`. When running behind `app.py`/Docker, all persistence uses Python + SQLite; when opened on static GitHub Pages, `SocialGraphDemoEngine` automatically takes over — executing live keyless **Bluesky** / **GitHub** API requests directly from the browser alongside full client-side **Demo Mode**, **Relationship Audit**, and **Deduplicator** parity.
+
+---
+
 ## Key Capabilities
 
 ### 1. Mission Control Deck & Multi-Platform Discovery (`Live API` & `Demo Mode`)
@@ -29,7 +76,7 @@ A modular, multi-platform **Social Graph Discovery, Relationship Audit, Scoring 
 | :--- | :--- | :--- | :--- |
 | **Bluesky** | `connectors/bluesky.py` | Public profile metadata, bio links, `getFollows` & `getFollowers` via AT Protocol (`bsky.app`) | **Zero API keys required** (works live in both backend and GitHub Pages browser mode) |
 | **GitHub** | `connectors/github_conn.py` | Developer profiles enriched with `company`, `location` & `public_repos`, blogs/external links, `following` & `followers` graphs | Optional Personal Access Token (`60 req/hr` unauthenticated, `5,000 req/hr` with PAT) |
-| **YouTube** | `connectors/youtube.py` | Channel titles, handles, descriptions, subscriber metrics & featured channel sections | Google Cloud **YouTube Data API v3 Key** |
+| **YouTube** | `connectors/youtube.py` | Channel titles, handles, descriptions, `topicDetails`, subscriber metrics, featured sections, public subscriptions & related channels | Google Cloud **YouTube Data API v3 Key** |
 | **X / Twitter** | `connectors/x_api.py` | User profiles, bio URLs, public follower metrics & `following` edges via API v2 | **X API v2 Bearer Token** (pool rotates on HTTP `429`) |
 | **Instagram** | `connectors/instagram.py` | Public Business/Creator profiles & bio collaborator `@mentions`; official multi-file JSON/HTML export import | **Meta Graph API Token + IG Business User ID** (or official export JSON/HTML) |
 
