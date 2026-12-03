@@ -154,9 +154,13 @@ def build_platform_demo_graph(platform: str) -> Dict[str, Dict]:
         # Bluesky preset seeds
         "bsky.app": "karpathy_lab",
         "huggingface.co": "hf_hub_sim",
+        "natolambert.bsky.social": "karpathy_lab",
+        "yann-lecun.bsky.social": "hf_hub_sim",
         "jay.bsky.team": "ml_systems_ro",
         "adafruit.com": "esp32_makers",
         "hackaday.io": "pcb_workbench",
+        "hackadayofficial.bsky.social": "pcb_workbench",
+        "jennylist.bsky.social": "iot_firmware",
         "pfrazee.com": "systems_cli",
         "simonwillison.net": "dev_educators",
         "openrobotics.org": "ros2_control",

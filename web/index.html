@@ -115,7 +115,7 @@
                             <span class="status-dot"></span>
                             <span class="status-text">IDLE</span>
                         </span>
-                        <span id="missionSummary" class="mission-summary mono">AI &amp; ML · 3 workers · depth 2 · max 35</span>
+                        <span id="missionSummary" class="mission-summary mono">AI &amp; ML · 3 workers · depth 2 · 12/node · max 35</span>
                         <div class="run-history-group">
                             <select id="runHistorySelect" class="run-history-select" aria-label="Run History">
                                 <option value="">Current / New Run</option>
@@ -607,6 +607,7 @@
                     <select id="presetSelect"></select>
                     <div class="preset-actions">
                         <button type="button" id="savePresetBtn" class="btn btn-outline btn-sm">Save Preset</button>
+                        <button type="button" id="resetPresetBtn" class="btn btn-outline btn-sm">Reset</button>
                         <button type="button" id="deletePresetBtn" class="btn btn-danger-outline btn-sm" disabled>Delete</button>
                         <button type="button" id="exportPresetBtn" class="btn btn-ghost btn-sm">Export JSON</button>
                         <button type="button" id="importPresetBtn" class="btn btn-ghost btn-sm">Import JSON</button>
@@ -618,13 +619,14 @@
                     <input type="text" id="seedHandlesInput" placeholder="karpathy_lab, hf_hub_sim">
                 </div>
                 <div class="field">
-                    <label for="searchQueryInput">Fallback Search Query</label>
+                    <label for="searchQueryInput">Fallback Search Query (used when Seed Handles is empty)</label>
                     <input type="text" id="searchQueryInput" placeholder="machine learning open source">
+                    <small id="searchQueryNote" class="field-hint hidden"></small>
                 </div>
             </div>
 
             <div class="drawer-section">
-                <h2>Signal Scoring</h2>
+                <h2>Scoring &amp; Filters</h2>
                 <div class="field">
                     <label for="whitelistInput">Whitelist Keywords (+22 pts each, cap +66)</label>
                     <textarea id="whitelistInput" rows="2"></textarea>
@@ -643,48 +645,44 @@
                     <label for="domainsInput">Target Domains (+15 pts; +8 personal site)</label>
                     <input type="text" id="domainsInput" placeholder="github.com, huggingface.co">
                 </div>
+                <div class="two-col">
+                    <div class="field">
+                        <label for="minFollowersInput">Min Followers</label>
+                        <input type="number" id="minFollowersInput" min="0" value="10">
+                    </div>
+                    <div class="field">
+                        <label for="maxFollowersInput">Max Followers</label>
+                        <input type="number" id="maxFollowersInput" min="1" value="5000000">
+                    </div>
+                </div>
+                <div class="two-col">
+                    <div class="field">
+                        <label for="approveThresholdInput">Approve Score &ge;</label>
+                        <input type="number" id="approveThresholdInput" min="1" max="100" value="45">
+                    </div>
+                    <div class="field">
+                        <label for="reviewThresholdInput">Review Score &ge;</label>
+                        <input type="number" id="reviewThresholdInput" min="0" max="99" value="20">
+                    </div>
+                </div>
 
                 <details class="advanced-rules">
-                    <summary>Ambiguity Disambiguation &amp; Thresholds</summary>
+                    <summary>Ambiguity Triage Rules</summary>
                     <div class="field checkbox-field">
                         <label>
                             <input type="checkbox" id="ambiguityTriageCheck" checked>
-                            Isolate ambiguous names/suffixes in Triage Queue (&lt;2 whitelist hits)
+                            Isolate ambiguous handles in Triage Queue (&lt;2 whitelist hits)
                         </label>
                     </div>
                     <div class="field">
                         <label for="ambiguousInput">Ambiguous Tokens (routed to Triage if &lt;2 whitelist hits)</label>
                         <input type="text" id="ambiguousInput">
                     </div>
-                    <div class="field">
-                        <label for="suffixesInput">Disambiguation Suffixes (base + suffix)</label>
-                        <input type="text" id="suffixesInput">
-                    </div>
-                    <div class="two-col">
-                        <div class="field">
-                            <label for="minFollowersInput">Min Followers</label>
-                            <input type="number" id="minFollowersInput" min="0" value="10">
-                        </div>
-                        <div class="field">
-                            <label for="maxFollowersInput">Max Followers</label>
-                            <input type="number" id="maxFollowersInput" min="1" value="5000000">
-                        </div>
-                    </div>
-                    <div class="two-col">
-                        <div class="field">
-                            <label for="approveThresholdInput">Approve Score &ge;</label>
-                            <input type="number" id="approveThresholdInput" min="1" max="100" value="45">
-                        </div>
-                        <div class="field">
-                            <label for="reviewThresholdInput">Review Score &ge;</label>
-                            <input type="number" id="reviewThresholdInput" min="0" max="99" value="20">
-                        </div>
-                    </div>
                 </details>
             </div>
 
             <div class="drawer-section">
-                <h2>Execution Pacing</h2>
+                <h2>Crawl Scope &amp; Pacing</h2>
                 <div class="field">
                     <div class="label-inline">
                         <label for="workersSlider">Parallel Workers</label>
@@ -692,24 +690,27 @@
                     </div>
                     <input type="range" id="workersSlider" min="1" max="8" value="3">
                 </div>
-                <div class="two-col">
-                    <div class="field">
-                        <label for="intervalMinInput">Min Interval (s)</label>
-                        <input type="number" id="intervalMinInput" step="0.05" min="0.05" max="60" value="0.20">
-                    </div>
-                    <div class="field">
-                        <label for="intervalMaxInput">Max Interval (s)</label>
-                        <input type="number" id="intervalMaxInput" step="0.05" min="0.05" max="120" value="0.50">
-                    </div>
+                <div class="field">
+                    <label for="pacingProfileSelect">Request Pacing</label>
+                    <select id="pacingProfileSelect">
+                        <option value="fast">Fast (0.15&ndash;0.35s · Demo / Local)</option>
+                        <option value="balanced" selected>Balanced (0.25&ndash;0.65s · Recommended)</option>
+                        <option value="polite">Polite (0.8&ndash;1.8s · Public APIs)</option>
+                        <option value="stealth">Stealth (2.0&ndash;4.0s · Strict Rate Limits)</option>
+                    </select>
                 </div>
-                <div class="two-col">
+                <div class="three-col">
                     <div class="field">
                         <label for="maxDepthInput">BFS Depth</label>
                         <input type="number" id="maxDepthInput" min="1" max="3" value="2">
                     </div>
                     <div class="field">
+                        <label for="maxFollowingInput">Neighbors / Node</label>
+                        <input type="number" id="maxFollowingInput" min="1" max="50" value="12">
+                    </div>
+                    <div class="field">
                         <label for="maxProfilesInput">Max Entities</label>
-                        <input type="number" id="maxProfilesInput" min="5" max="300" value="35">
+                        <input type="number" id="maxProfilesInput" min="5" max="500" value="35">
                     </div>
                 </div>
             </div>

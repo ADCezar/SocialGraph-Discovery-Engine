@@ -61,7 +61,7 @@
             id: 'ai-ml',
             name: 'AI & Machine Learning',
             search_query: 'machine learning open source llm',
-            seeds: { x: ['karpathy_lab', 'hf_hub_sim', 'ml_systems_ro'], youtube: ['AndrejKarpathy', '3blue1brown', 'TwoMinutePapers'], instagram: ['karpathy.lab', 'ml.systems.ro'], bluesky: ['bsky.app', 'huggingface.co'], github: ['torvalds', 'karpathy', 'rasbt'] },
+            seeds: { x: ['karpathy_lab', 'hf_hub_sim', 'ml_systems_ro'], youtube: ['AndrejKarpathy', '3blue1brown', 'TwoMinutePapers'], instagram: ['karpathy.lab', 'ml.systems.ro'], bluesky: ['natolambert.bsky.social', 'yann-lecun.bsky.social', 'jay.bsky.team'], github: ['torvalds', 'karpathy', 'rasbt'] },
             whitelist_keywords: ['machine learning', 'deep learning', 'ai', 'ml', 'llm', 'pytorch', 'transformers', 'nlp', 'computer vision', 'researcher', 'research', 'scientist', 'engineer', 'software', 'python', 'gpu', 'cuda', 'openai', 'anthropic', 'deepmind', 'models', 'agent', 'open source', 'neural', 'data science'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'airdrop', 'follow4follow', 'parody', 'dropshipping'],
             target_domains: ['github.com', 'huggingface.co', 'arxiv.org', 'kaggle.com', 'substack.com'],
@@ -72,7 +72,7 @@
             id: 'hardware-iot',
             name: 'Embedded & IoT Hardware',
             search_query: 'esp32 embedded iot hardware pcb',
-            seeds: { x: ['esp32_makers', 'pcb_workbench', 'iot_firmware'], youtube: ['AndreasSpiess', 'GreatScottLab', 'BenEater'], instagram: ['esp32.makers', 'pcb.workbench'], bluesky: ['adafruit.com', 'hackaday.io'], github: ['espressif', 'adafruit', 'micropython'] },
+            seeds: { x: ['esp32_makers', 'pcb_workbench', 'iot_firmware'], youtube: ['AndreasSpiess', 'GreatScottLab', 'BenEater'], instagram: ['esp32.makers', 'pcb.workbench'], bluesky: ['adafruit.com', 'hackadayofficial.bsky.social', 'jennylist.bsky.social'], github: ['espressif', 'adafruit', 'micropython'] },
             whitelist_keywords: ['esp32', 'arduino', 'embedded', 'iot', 'firmware', 'pcb', 'stm32', 'soldering', 'sensor', 'robotics', 'hardware', 'mqtt', 'kicad', 'microcontroller', 'fpga', 'electronics', 'c++', 'linux', 'maker'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody', 'spam'],
             target_domains: ['github.com', 'hackaday.io', 'wokwi.com', 'oshpark.com', 'youtube.com'],
@@ -94,7 +94,7 @@
             id: 'robotics',
             name: 'Robotics & Mechatronics',
             search_query: 'robotics ros2 mechatronics autonomous',
-            seeds: { x: ['ros2_control', 'ftc_chassis_lab', 'mechatronics_ro'], youtube: ['BostonDynamics', 'StuffMadeHere', 'JamesBruton'], instagram: ['ros2.control', 'ftc.chassis.lab'], bluesky: ['bsky.app'], github: ['ros2', 'gazebosim', 'FIRST-Tech-Challenge'] },
+            seeds: { x: ['ros2_control', 'ftc_chassis_lab', 'mechatronics_ro'], youtube: ['BostonDynamics', 'StuffMadeHere', 'JamesBruton'], instagram: ['ros2.control', 'ftc.chassis.lab'], bluesky: ['adafruit.com', 'jennylist.bsky.social', 'bsky.app'], github: ['ros2', 'gazebosim', 'FIRST-Tech-Challenge'] },
             whitelist_keywords: ['robotics', 'mechatronics', 'ros2', 'ftc', 'cad', 'actuator', 'control', 'kinematics', 'autonomous', 'slam', 'lidar', 'servo', 'ros', 'embedded', 'simulation', 'perception', 'engineer'],
             blacklist_keywords: ['giveaway', 'crypto scam', 'dropshipping', 'follow4follow', 'parody'],
             target_domains: ['github.com', 'hackaday.io', 'grabcad.com', 'youtube.com'],
@@ -367,9 +367,13 @@
         bluesky: {
             'bsky.app': 'karpathy_lab',
             'huggingface.co': 'hf_hub_sim',
+            'natolambert.bsky.social': 'karpathy_lab',
+            'yann-lecun.bsky.social': 'hf_hub_sim',
             'jay.bsky.team': 'ml_systems_ro',
             'adafruit.com': 'esp32_makers',
             'hackaday.io': 'pcb_workbench',
+            'hackadayofficial.bsky.social': 'pcb_workbench',
+            'jennylist.bsky.social': 'iot_firmware',
             'pfrazee.com': 'systems_cli',
             'simonwillison.net': 'dev_educators',
             'openrobotics.org': 'ros2_control'
@@ -696,15 +700,26 @@
         return { platform: 'bluesky', handle: d.handle, display_name: d.displayName || d.handle, bio, followers: d.followersCount, external_url: m ? m[0] : '', profile_url: `https://bsky.app/profile/${d.handle}` };
     }
 
+    async function searchBlueskySeeds(query, limit = 5) {
+        const q = String(query || 'open source ai').trim() || 'open source ai';
+        const safeLimit = Math.max(1, Math.min(25, Number(limit) || 5));
+        const resp = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.actor.searchActors?q=${encodeURIComponent(q)}&limit=${safeLimit}`);
+        if (!resp.ok) return [];
+        const d = await resp.json();
+        return (d.actors || []).map(a => a.handle).filter(Boolean).slice(0, safeLimit);
+    }
+
     async function fetchBlueskyFollowing(handle, limit) {
-        const resp = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?actor=${encodeURIComponent(handle)}&limit=${limit}`);
+        const safeLimit = Math.max(1, Math.min(50, Number(limit) || 12));
+        const resp = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.graph.getFollows?actor=${encodeURIComponent(handle)}&limit=${safeLimit}`);
         if (!resp.ok) return [];
         const d = await resp.json();
         return (d.follows || []).map(f => f.handle).filter(Boolean);
     }
 
     async function fetchBlueskyFollowers(handle, limit) {
-        const resp = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.graph.getFollowers?actor=${encodeURIComponent(handle)}&limit=${limit}`);
+        const safeLimit = Math.max(1, Math.min(100, Number(limit) || 80));
+        const resp = await fetch(`https://public.api.bsky.app/xrpc/app.bsky.graph.getFollowers?actor=${encodeURIComponent(handle)}&limit=${safeLimit}`);
         if (!resp.ok) return [];
         const d = await resp.json();
         return (d.followers || []).map(f => f.handle).filter(Boolean);
@@ -716,6 +731,16 @@
         if (resp.status === 403 || resp.status === 429) {
             throw new Error('GitHub public rate limit (60 req/hr) reached — clone & run locally with a GitHub PAT in Vault for 5,000 req/hr.');
         }
+    }
+
+    async function searchGitHubSeeds(query, limit = 5) {
+        const q = String(query || 'embedded esp32 python').trim() || 'embedded esp32 python';
+        const safeLimit = Math.max(1, Math.min(20, Number(limit) || 5));
+        const resp = await fetch(`https://api.github.com/search/users?q=${encodeURIComponent(q)}&per_page=${safeLimit}`, { headers: GH_HEADERS });
+        checkGitHubRateLimit(resp);
+        if (!resp.ok) return [];
+        const d = await resp.json();
+        return (d.items || []).map(u => u.login).filter(Boolean).slice(0, safeLimit);
     }
 
     async function fetchGitHubProfile(handle) {
@@ -768,16 +793,33 @@
         rec.run.rejected_count = list.filter(p => p.effective_status === 'rejected').length;
     }
 
-    function launchBrowserWorkers(rec) {
+    async function launchBrowserWorkers(rec) {
         const cfg = rec.run.config;
         const demoGraph = buildGraphForPlatform(cfg.platform);
         const liveBsky = cfg.platform === 'bluesky' && cfg.mode === 'live';
         const liveGitHub = cfg.platform === 'github' && cfg.mode === 'live';
+        const maxFollowing = Math.max(1, Math.min(50, Number(cfg.max_following_per_node) || 12));
+
+        rec.run.status = 'running';
+        addLog(rec, 'INFO', 'browser-orch', `Started ${cfg.platform.toUpperCase()} (${cfg.mode.toUpperCase()}) with ${cfg.workers} async worker(s).`);
 
         if (!rec.frontier.length && !rec.seenFrontier.size) {
-            const seeds = (cfg.seed_handles && cfg.seed_handles.length)
-                ? cfg.seed_handles
-                : (PRESETS.find(p => p.id === cfg.preset_id)?.seeds[cfg.platform] || [Object.keys(demoGraph)[0]]);
+            let seeds = (cfg.seed_handles && cfg.seed_handles.length) ? [...cfg.seed_handles] : [];
+            if (!seeds.length && (liveBsky || liveGitHub)) {
+                try {
+                    seeds = liveBsky
+                        ? await searchBlueskySeeds(cfg.search_query, 5)
+                        : await searchGitHubSeeds(cfg.search_query, 5);
+                    if (seeds.length) {
+                        addLog(rec, 'INFO', 'browser-orch', `Seed search returned ${seeds.length} account(s): ${seeds.slice(0, 5).join(', ')}`);
+                    }
+                } catch (err) {
+                    addLog(rec, 'WARN', 'browser-orch', `Seed search failed (${err.message}); falling back to preset seeds.`);
+                }
+            }
+            if (!seeds.length) {
+                seeds = PRESETS.find(p => p.id === cfg.preset_id)?.seeds[cfg.platform] || [Object.keys(demoGraph)[0]];
+            }
             for (const s of seeds) {
                 const n = normalizeHandle(s);
                 if (n && !rec.seenFrontier.has(n)) {
@@ -787,8 +829,6 @@
             }
         }
 
-        rec.run.status = 'running';
-        addLog(rec, 'INFO', 'browser-orch', `Started ${cfg.platform.toUpperCase()} (${cfg.mode.toUpperCase()}) with ${cfg.workers} async worker(s).`);
         rec.workers = Array.from({ length: cfg.workers }, (_, i) => ({
             worker_id: `worker-${i + 1}`, state: 'idle', current_handle: '', processed_count: 0, slot_label: liveBsky ? 'public-atproto' : (liveGitHub ? 'github-public' : 'browser-sim')
         }));
@@ -822,10 +862,10 @@
                             addLog(rec, 'INFO', w.worker_id, `Saved @${scored.normalized_handle} [score=${scored.score}, status=${scored.status}]`);
                             if (item.depth < cfg.max_depth) {
                                 const neighbors = liveBsky
-                                    ? await fetchBlueskyFollowing(item.handle, cfg.max_following_per_node)
+                                    ? await fetchBlueskyFollowing(item.handle, maxFollowing)
                                     : (liveGitHub
-                                        ? await fetchGitHubList(item.norm, 'following', cfg.max_following_per_node)
-                                        : (demoGraph[item.norm]?.following || []).slice(0, cfg.max_following_per_node));
+                                        ? await fetchGitHubList(item.norm, 'following', maxFollowing)
+                                        : (demoGraph[item.norm]?.following || []).slice(0, maxFollowing));
                                 for (const nb of neighbors) {
                                     const nbNorm = normalizeHandle(nb);
                                     if (!nbNorm || nbNorm === item.norm) continue;

@@ -9,12 +9,30 @@
         credentials: 'Credential Vault'
     };
 
+    const DEFAULT_SUFFIXES = ['a', 'ia', 'ina', 'andra', 'tina', 'tv', 'bot', 'official'];
+
+    const PACING_PROFILES = {
+        fast: { min: 0.15, max: 0.35 },
+        balanced: { min: 0.25, max: 0.65 },
+        polite: { min: 0.80, max: 1.80 },
+        stealth: { min: 2.00, max: 4.00 }
+    };
+
+    const PLATFORM_SEED_PLACEHOLDERS = {
+        x: 'karpathy_lab, hf_hub_sim',
+        youtube: 'AndrejKarpathy, 3blue1brown',
+        instagram: 'ai.research.daily, ml_engineering_hub',
+        bluesky: 'natolambert.bsky.social, bsky.app',
+        github: 'torvalds, karpathy'
+    };
+
     const appState = {
         backendOnline: false,
         meta: { platforms: [], presets: [] },
         platform: 'x',
         mode: 'live',
         presetId: 'ai-ml',
+        disambiguationSuffixes: [...DEFAULT_SUFFIXES],
         currentRunId: null,
         pollTimer: null,
         refreshInFlight: false,
@@ -74,28 +92,29 @@
         srAnnouncer: $('srAnnouncer'),
         presetSelect: $('presetSelect'),
         savePresetBtn: $('savePresetBtn'),
+        resetPresetBtn: $('resetPresetBtn'),
         deletePresetBtn: $('deletePresetBtn'),
         exportPresetBtn: $('exportPresetBtn'),
         importPresetBtn: $('importPresetBtn'),
         importPresetFile: $('importPresetFile'),
         seedInput: $('seedHandlesInput'),
         queryInput: $('searchQueryInput'),
+        searchQueryNote: $('searchQueryNote'),
         wlInput: $('whitelistInput'),
         blInput: $('blacklistInput'),
         hardRejectCheck: $('hardRejectCheck'),
         ambiguityTriageCheck: $('ambiguityTriageCheck'),
         domainsInput: $('domainsInput'),
         ambiguousInput: $('ambiguousInput'),
-        suffixesInput: $('suffixesInput'),
         minFollowers: $('minFollowersInput'),
         maxFollowers: $('maxFollowersInput'),
         approveThresh: $('approveThresholdInput'),
         reviewThresh: $('reviewThresholdInput'),
         workersSlider: $('workersSlider'),
         workersValue: $('workersValue'),
-        intervalMin: $('intervalMinInput'),
-        intervalMax: $('intervalMaxInput'),
+        pacingProfileSelect: $('pacingProfileSelect'),
         maxDepth: $('maxDepthInput'),
+        maxFollowing: $('maxFollowingInput'),
         maxProfiles: $('maxProfilesInput'),
         startBtn: $('startBtn'),
         pauseBtn: $('pauseBtn'),
@@ -388,15 +407,48 @@
         return data;
     }
 
+    function inferPacingProfile(minVal, maxVal) {
+        const minN = Number(minVal ?? 0.25);
+        const maxN = Number(maxVal ?? 0.65);
+        const avg = (minN + maxN) / 2;
+        if (avg <= 0.30) return 'fast';
+        if (avg <= 0.85) return 'balanced';
+        if (avg <= 2.10) return 'polite';
+        return 'stealth';
+    }
+
+    function updateDrawerPlatformState() {
+        if (els.seedInput) {
+            els.seedInput.placeholder = PLATFORM_SEED_PLACEHOLDERS[appState.platform] || 'handle1, handle2';
+        }
+        const igLive = appState.platform === 'instagram' && appState.mode === 'live';
+        if (els.queryInput) {
+            els.queryInput.disabled = igLive;
+        }
+        if (els.searchQueryNote) {
+            if (igLive) {
+                els.searchQueryNote.textContent = 'Meta Graph API requires explicit Business/Creator seed handles — global keyword search is unsupported.';
+                els.searchQueryNote.classList.remove('hidden');
+            } else {
+                els.searchQueryNote.textContent = '';
+                els.searchQueryNote.classList.add('hidden');
+            }
+        }
+        if (els.ambiguousInput && els.ambiguityTriageCheck) {
+            els.ambiguousInput.disabled = !els.ambiguityTriageCheck.checked;
+        }
+    }
+
     function updateRailSummary() {
         const preset = appState.meta.presets.find(p => p.id === appState.presetId);
         const pName = preset ? preset.name.split('&')[0].trim() : appState.presetId;
         const workers = els.workersSlider.value;
         const depth = els.maxDepth.value || '2';
+        const perNode = els.maxFollowing?.value || '12';
         const maxEnt = els.maxProfiles.value || '35';
         els.railSummary.textContent = `${workers} workers · ${pName}`;
         if (els.missionSummary) {
-            els.missionSummary.textContent = `${pName} · ${workers} workers · depth ${depth} · max ${maxEnt}`;
+            els.missionSummary.textContent = `${pName} · ${workers} workers · depth ${depth} · ${perNode}/node · max ${maxEnt}`;
         }
     }
 
@@ -404,6 +456,7 @@
         const dialog = els.configDrawer;
         if (!dialog) return;
         if (open) {
+            updateDrawerPlatformState();
             if (!dialog.open && typeof dialog.showModal === 'function') {
                 dialog.returnValue = '';
                 dialog.showModal();
@@ -419,6 +472,9 @@
     }
 
     function buildConfigFromForm() {
+        const pacing = PACING_PROFILES[els.pacingProfileSelect?.value || 'balanced'] || PACING_PROFILES.balanced;
+        const approveT = Math.max(1, Math.min(100, Number(els.approveThresh.value || 45)));
+        const reviewT = Math.max(0, Math.min(approveT, Number(els.reviewThresh.value ?? 20)));
         return {
             platform: appState.platform,
             mode: appState.mode,
@@ -429,17 +485,18 @@
             blacklist_keywords: splitCsvList(els.blInput.value),
             target_domains: splitCsvList(els.domainsInput.value),
             ambiguous_tokens: splitCsvList(els.ambiguousInput.value),
-            disambiguation_suffixes: splitCsvList(els.suffixesInput.value),
+            disambiguation_suffixes: appState.disambiguationSuffixes.length ? [...appState.disambiguationSuffixes] : [...DEFAULT_SUFFIXES],
             min_followers: Number(els.minFollowers.value || 0),
             max_followers: Number(els.maxFollowers.value || 5000000),
-            approve_threshold: Number(els.approveThresh.value || 45),
-            review_threshold: Number(els.reviewThresh.value || 20),
+            approve_threshold: approveT,
+            review_threshold: reviewT,
             hard_reject_blacklist: els.hardRejectCheck.checked,
             enable_ambiguity_triage: els.ambiguityTriageCheck.checked,
             workers: Number(els.workersSlider.value || 3),
-            interval_min: Number(els.intervalMin.value || 0.2),
-            interval_max: Number(els.intervalMax.value || 0.5),
+            interval_min: pacing.min,
+            interval_max: pacing.max,
             max_depth: Number(els.maxDepth.value || 2),
+            max_following_per_node: Math.max(1, Math.min(50, Number(els.maxFollowing?.value || 12))),
             max_profiles: Number(els.maxProfiles.value || 35)
         };
     }
@@ -457,7 +514,9 @@
         els.blInput.value = (cfg.blacklist_keywords || []).join(', ');
         els.domainsInput.value = (cfg.target_domains || []).join(', ');
         els.ambiguousInput.value = (cfg.ambiguous_tokens || []).join(', ');
-        els.suffixesInput.value = (cfg.disambiguation_suffixes || []).join(', ');
+        appState.disambiguationSuffixes = Array.isArray(cfg.disambiguation_suffixes) && cfg.disambiguation_suffixes.length
+            ? [...cfg.disambiguation_suffixes]
+            : [...DEFAULT_SUFFIXES];
         els.minFollowers.value = String(cfg.min_followers ?? 10);
         els.maxFollowers.value = String(cfg.max_followers ?? 5000000);
         els.approveThresh.value = String(cfg.approve_threshold ?? 45);
@@ -466,10 +525,13 @@
         els.ambiguityTriageCheck.checked = cfg.enable_ambiguity_triage !== false;
         els.workersSlider.value = String(cfg.workers ?? 3);
         els.workersValue.textContent = els.workersSlider.value;
-        els.intervalMin.value = String(cfg.interval_min ?? 0.2);
-        els.intervalMax.value = String(cfg.interval_max ?? 0.5);
+        if (els.pacingProfileSelect) {
+            els.pacingProfileSelect.value = inferPacingProfile(cfg.interval_min, cfg.interval_max);
+        }
         els.maxDepth.value = String(cfg.max_depth ?? 2);
+        if (els.maxFollowing) els.maxFollowing.value = String(cfg.max_following_per_node ?? 12);
         els.maxProfiles.value = String(cfg.max_profiles ?? 35);
+        updateDrawerPlatformState();
         updateRailSummary();
     }
 
@@ -501,8 +563,11 @@
         els.blInput.value = (preset.blacklist_keywords || []).join(', ');
         els.domainsInput.value = (preset.target_domains || []).join(', ');
         els.ambiguousInput.value = (preset.ambiguous_tokens || []).join(', ');
-        els.suffixesInput.value = (preset.disambiguation_suffixes || []).join(', ');
+        appState.disambiguationSuffixes = Array.isArray(preset.disambiguation_suffixes) && preset.disambiguation_suffixes.length
+            ? [...preset.disambiguation_suffixes]
+            : [...DEFAULT_SUFFIXES];
         updatePresetActionState();
+        updateDrawerPlatformState();
         updateRailSummary();
     }
 
@@ -522,6 +587,7 @@
         });
         const activeMeta = appState.meta.platforms.find(p => p.id === appState.platform);
         els.platformHint.textContent = activeMeta ? activeMeta.auth_hint : '';
+        updateDrawerPlatformState();
         renderModeBanner();
     }
 
@@ -581,6 +647,7 @@
         els.modeSegmented.querySelectorAll('.seg-btn').forEach(b => {
             b.classList.toggle('active', b.dataset.mode === appState.mode);
         });
+        updateDrawerPlatformState();
         renderModeBanner();
     }
 
@@ -1763,7 +1830,7 @@
                 blacklist_keywords: splitCsvList(els.blInput.value),
                 target_domains: splitCsvList(els.domainsInput.value),
                 ambiguous_tokens: splitCsvList(els.ambiguousInput.value),
-                disambiguation_suffixes: splitCsvList(els.suffixesInput.value)
+                disambiguation_suffixes: appState.disambiguationSuffixes.length ? [...appState.disambiguationSuffixes] : [...DEFAULT_SUFFIXES]
             });
             showToast(`Saved preset "${name}".`, 'success');
         } catch (err) {
@@ -1806,7 +1873,7 @@
             blacklist_keywords: splitCsvList(els.blInput.value),
             target_domains: splitCsvList(els.domainsInput.value),
             ambiguous_tokens: splitCsvList(els.ambiguousInput.value),
-            disambiguation_suffixes: splitCsvList(els.suffixesInput.value)
+            disambiguation_suffixes: appState.disambiguationSuffixes.length ? [...appState.disambiguationSuffixes] : [...DEFAULT_SUFFIXES]
         };
         downloadTextFile(`preset_${appState.presetId}.json`, JSON.stringify(payload, null, 2), 'application/json');
     }
@@ -1898,6 +1965,10 @@
 
         els.presetSelect.addEventListener('change', () => applyPresetToForm(els.presetSelect.value));
         els.savePresetBtn.addEventListener('click', handleSaveCustomPreset);
+        els.resetPresetBtn?.addEventListener('click', () => {
+            applyPresetToForm(appState.presetId);
+            showToast('Restored preset defaults.', 'info');
+        });
         els.deletePresetBtn.addEventListener('click', handleDeleteCustomPreset);
         els.exportPresetBtn.addEventListener('click', handleExportPresetJson);
         els.importPresetBtn.addEventListener('click', () => els.importPresetFile.click());
@@ -1923,7 +1994,19 @@
             if (!appState.currentRunId) els.workersSummary.textContent = `Configured: ${els.workersSlider.value}`;
         });
         els.maxDepth.addEventListener('input', updateRailSummary);
+        els.maxFollowing?.addEventListener('input', updateRailSummary);
         els.maxProfiles.addEventListener('input', updateRailSummary);
+        els.ambiguityTriageCheck?.addEventListener('change', updateDrawerPlatformState);
+        els.approveThresh?.addEventListener('change', () => {
+            const appVal = Math.max(1, Math.min(100, Number(els.approveThresh.value || 45)));
+            els.approveThresh.value = String(appVal);
+            if (Number(els.reviewThresh.value) > appVal) els.reviewThresh.value = String(appVal);
+        });
+        els.reviewThresh?.addEventListener('change', () => {
+            const appVal = Math.max(1, Math.min(100, Number(els.approveThresh.value || 45)));
+            const revVal = Math.max(0, Math.min(appVal, Number(els.reviewThresh.value || 0)));
+            els.reviewThresh.value = String(revVal);
+        });
 
         els.runHistorySelect.addEventListener('change', async () => {
             const selectedId = els.runHistorySelect.value;

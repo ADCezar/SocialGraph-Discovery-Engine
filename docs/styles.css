@@ -905,6 +905,31 @@ input[type="range"] {
     gap: 10px;
 }
 
+.three-col {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+
+@media (max-width: 480px) {
+    .three-col {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+.field-hint {
+    font-size: 0.72rem;
+    color: var(--muted);
+    line-height: 1.35;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .checkbox-field label, .checkbox-inline {
     display: flex;
     align-items: center;

@@ -17,7 +17,7 @@ PRESETS: List[Dict[str, Any]] = [
             "x": ["karpathy_lab", "hf_hub_sim", "ml_systems_ro"],
             "youtube": ["AndrejKarpathy", "3blue1brown", "TwoMinutePapers"],
             "instagram": ["ai.research.daily", "ml_engineering_hub", "vision_models"],
-            "bluesky": ["bsky.app", "huggingface.co", "jay.bsky.team"],
+            "bluesky": ["natolambert.bsky.social", "yann-lecun.bsky.social", "jay.bsky.team"],
             "github": ["torvalds", "karpathy", "rasbt"],
         },
         "whitelist_keywords": [
@@ -69,7 +69,7 @@ PRESETS: List[Dict[str, Any]] = [
             "x": ["esp32_makers", "pcb_workbench", "iot_firmware"],
             "youtube": ["AndreasSpiess", "GreatScottLab", "BenEater"],
             "instagram": ["esp32.workbench", "pcb_prototyping", "iot_sensors"],
-            "bluesky": ["adafruit.com", "hackaday.io"],
+            "bluesky": ["adafruit.com", "hackadayofficial.bsky.social", "jennylist.bsky.social"],
             "github": ["espressif", "adafruit", "micropython"],
         },
         "whitelist_keywords": [
@@ -162,7 +162,7 @@ PRESETS: List[Dict[str, Any]] = [
             "x": ["ros2_control", "ftc_chassis_lab", "mechatronics_ro"],
             "youtube": ["BostonDynamics", "StuffMadeHere", "JamesBruton"],
             "instagram": ["ftc.build.log", "robotics_cad", "servo_kinematics"],
-            "bluesky": ["openrobotics.org", "bsky.app"],
+            "bluesky": ["adafruit.com", "jennylist.bsky.social", "bsky.app"],
             "github": ["ros2", "gazebosim", "FIRST-Tech-Challenge"],
         },
         "whitelist_keywords": [
