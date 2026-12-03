@@ -162,6 +162,11 @@ class RunController:
             if wid in self._worker_status:
                 self._worker_status[wid].update(fields)
 
+    def _inc_worker_processed(self, wid: str) -> None:
+        with self._state_lock:
+            if wid in self._worker_status:
+                self._worker_status[wid]["processed_count"] += 1
+
     def get_worker_states(self) -> List[Dict[str, Any]]:
         with self._state_lock:
             return [dict(v) for v in self._worker_status.values()]
@@ -216,10 +221,7 @@ class RunController:
                 src_norm = scored["normalized_handle"] or norm
                 inserted, _ = self.db.upsert_profile_if_new(self.run_id, scored)
                 if inserted:
-                    self._set_worker(
-                        wid,
-                        processed_count=self._worker_status[wid]["processed_count"] + 1,
-                    )
+                    self._inc_worker_processed(wid)
                     self.db.add_log(
                         self.run_id,
                         "INFO",
@@ -265,7 +267,11 @@ class RunController:
                 self.db.complete_frontier(item["id"], "pending")
                 self.db.add_log(self.run_id, "WARN", wid, str(exc))
                 # Pause briefly or rotate if multiple tokens exist
-                wait_sec = 0.5 if self.pool.acquire_slot(self.config.platform) else min(exc.retry_after, 10.0)
+                wait_sec = (
+                    0.5
+                    if self.pool.has_available_slot(self.config.platform)
+                    else min(exc.retry_after, 10.0)
+                )
                 if not self._sleep_interruptible(wait_sec):
                     break
 

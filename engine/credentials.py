@@ -66,8 +66,21 @@ class CredentialPoolManager:
             }
             for s in self._slots.values()
         ]
-        with open(self.file_path, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh, indent=2)
+        tmp_path = f"{self.file_path}.tmp.{os.getpid()}.{threading.get_ident()}"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2)
+                fh.flush()
+                os.fsync(fh.fileno())
+            if os.name == "posix":
+                os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, self.file_path)
+        finally:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
     def add_slot(
         self, platform: str, label: str, token: str, extra_id: str = ""
@@ -111,6 +124,16 @@ class CredentialPoolManager:
                 if not target or slot.platform == target
             ]
 
+    def has_available_slot(self, platform: str) -> bool:
+        """Read-only check whether at least one enabled, non-cooldown slot exists for platform."""
+        plat = platform.lower().strip()
+        now = time.time()
+        with self._lock:
+            return any(
+                s.platform == plat and s.enabled and s.cooldown_until <= now
+                for s in self._slots.values()
+            )
+
     def acquire_slot(self, platform: str) -> Optional[CredentialSlot]:
         """Pick the next available non-cooldown slot via round-robin."""
         plat = platform.lower().strip()
@@ -127,7 +150,8 @@ class CredentialPoolManager:
             self._rr_index[plat] = idx + 1
             chosen = candidates[idx]
             chosen.usage_count += 1
-            self._save()
+            if chosen.usage_count % 10 == 0:
+                self._save()
             return chosen
 
     def mark_rate_limited(self, slot_id: Optional[str], retry_after_sec: float = 60.0) -> None:

@@ -25,6 +25,41 @@ from storage.db import DiscoveryDatabase
 
 MAX_BODY_BYTES = 8 * 1024 * 1024
 
+_CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "connect-src 'self' https://public.api.bsky.app https://api.github.com; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'"
+)
+
+_FALLBACK_FAVICON_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">'
+    b'<rect width="28" height="28" rx="6" fill="#0a0a0c"/>'
+    b'<circle cx="14" cy="14" r="10.5" stroke="#ededef" stroke-width="1.4" fill="none" stroke-dasharray="3 2"/>'
+    b'<circle cx="14" cy="14" r="3" fill="#ffffff"/>'
+    b'<circle cx="7" cy="8" r="2" fill="#60a5fa"/>'
+    b'<circle cx="21.5" cy="9.5" r="2" fill="#22c55e"/>'
+    b'<circle cx="18.5" cy="21.5" r="2" fill="#38bdf8"/>'
+    b'<path d="M14 14L7 8M14 14L21.5 9.5M14 14L18.5 21.5" stroke="#ededef" stroke-width="1.2"/>'
+    b'</svg>'
+)
+
+
+def _parse_int_param(
+    raw: Any, default: int, min_val: int, max_val: int, field_name: str
+) -> int:
+    if raw is None or raw == "":
+        return default
+    try:
+        val = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid integer for '{field_name}'.") from exc
+    return max(min_val, min(max_val, val))
+
 
 class AppContext:
     """Shared dependency container passed to HTTP request handlers."""
@@ -81,6 +116,9 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", _CSP_POLICY)
         if extra_headers:
             for k, v in extra_headers.items():
                 self.send_header(k, v)
@@ -110,15 +148,28 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
         clean_path = req_path.split("?", 1)[0].lstrip("/")
         if not clean_path or clean_path == "":
             clean_path = "index.html"
+        if clean_path == "favicon.ico":
+            svg_path = os.path.realpath(os.path.join(self.ctx.web_dir, "favicon.svg"))
+            if os.path.isfile(svg_path):
+                with open(svg_path, "rb") as fh:
+                    self._send_bytes(HTTPStatus.OK, fh.read(), "image/svg+xml")
+            else:
+                self._send_bytes(HTTPStatus.OK, _FALLBACK_FAVICON_SVG, "image/svg+xml")
+            return
         target = os.path.realpath(os.path.join(self.ctx.web_dir, clean_path))
         web_root = self.ctx.web_dir
         if target != web_root and not target.startswith(web_root + os.sep):
             self._send_error(HTTPStatus.FORBIDDEN, "Forbidden path.")
             return
         if not os.path.isfile(target):
+            if clean_path == "favicon.svg":
+                self._send_bytes(HTTPStatus.OK, _FALLBACK_FAVICON_SVG, "image/svg+xml")
+                return
             self._send_error(HTTPStatus.NOT_FOUND, "File not found.")
             return
         ctype, _ = mimetypes.guess_type(target)
+        if target.endswith(".svg"):
+            ctype = "image/svg+xml"
         with open(target, "rb") as fh:
             data = fh.read()
         self._send_bytes(HTTPStatus.OK, data, ctype or "application/octet-stream")
@@ -229,7 +280,11 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             if not self.ctx.db.get_run(run_id):
                 self._send_error(HTTPStatus.NOT_FOUND, "Run not found.")
                 return
-            limit = min(500, max(10, int(qs.get("limit", ["120"])[0] or 120)))
+            try:
+                limit = _parse_int_param(qs.get("limit", ["120"])[0], 120, 10, 500, "limit")
+            except ValueError as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, str(exc))
+                return
             self._send_json(HTTPStatus.OK, {"logs": self.ctx.db.get_logs(run_id, limit=limit)})
             return
 
@@ -295,7 +350,11 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/runs":
-            cfg = DiscoveryConfig.from_dict(body.get("config") or body)
+            try:
+                cfg = DiscoveryConfig.from_dict(body.get("config") or body)
+            except (ValueError, TypeError) as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, f"Invalid run configuration: {exc}")
+                return
             run = self.ctx.db.create_run(cfg.to_dict())
             auto_start = bool(body.get("auto_start", True))
             if auto_start:
@@ -330,7 +389,15 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             decision = str(body.get("decision", "")).lower().strip()
             source_status = str(body.get("source_status", "review")).lower().strip() or "review"
             min_score_raw = body.get("min_score")
-            min_score = int(min_score_raw) if min_score_raw not in (None, "") else None
+            try:
+                min_score = (
+                    _parse_int_param(min_score_raw, 0, 0, 100, "min_score")
+                    if min_score_raw not in (None, "")
+                    else None
+                )
+            except ValueError as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, str(exc))
+                return
             search_q = str(body.get("search", ""))
             try:
                 res = self.ctx.db.bulk_review_profiles(
@@ -355,7 +422,11 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             if not run:
                 self._send_error(HTTPStatus.NOT_FOUND, "Run not found.")
                 return
-            cfg = DiscoveryConfig.from_dict(body.get("config") or run["config"])
+            try:
+                cfg = DiscoveryConfig.from_dict(body.get("config") or run["config"])
+            except (ValueError, TypeError) as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, f"Invalid rescore configuration: {exc}")
+                return
             clear_overrides = bool(body.get("clear_overrides", False))
             res = self.ctx.db.rescore_run_profiles(run_id, cfg, clear_overrides=clear_overrides)
             self._send_json(HTTPStatus.OK, res)
@@ -392,8 +463,8 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             content = str(body.get("content", ""))
             fmt = str(body.get("format", "auto"))
             platform = str(body.get("platform", "x"))
-            cfg = DiscoveryConfig.from_dict(body.get("config") or {"platform": platform})
             try:
+                cfg = DiscoveryConfig.from_dict(body.get("config") or {"platform": platform})
                 res = deduplicate_and_filter(content, fmt=fmt, default_platform=platform, config=cfg)
             except Exception as exc:
                 self._send_error(HTTPStatus.BAD_REQUEST, f"Failed to parse input: {exc}")
@@ -438,7 +509,11 @@ class DiscoveryRequestHandler(BaseHTTPRequestHandler):
             platform = str(body.get("platform", "bluesky")).lower().strip()
             mode = str(body.get("mode", "demo")).lower().strip()
             handle = str(body.get("handle", "")).strip()
-            limit = max(5, min(100, int(body.get("limit", 50))))
+            try:
+                limit = _parse_int_param(body.get("limit", 50), 50, 5, 100, "limit")
+            except ValueError as exc:
+                self._send_error(HTTPStatus.BAD_REQUEST, str(exc))
+                return
             if not handle:
                 self._send_error(HTTPStatus.BAD_REQUEST, "Target handle is required.")
                 return
@@ -561,6 +636,7 @@ def create_http_server(
     root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     resolved_web = web_dir or os.path.join(root_dir, "web")
     db = DiscoveryDatabase(db_path=db_path)
+    db.recover_interrupted_runs()
     pool = CredentialPoolManager(file_path=credentials_path)
     _bootstrap_env_credentials(pool)
     orchestrator = DiscoveryOrchestrator(db=db, credential_pool=pool)

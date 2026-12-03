@@ -5,8 +5,8 @@
     --border: rgba(255, 255, 255, 0.085);
     --border-strong: rgba(255, 255, 255, 0.19);
     --text: #ededef;
-    --muted: #8a8a93;
-    --subtle: #5c5c66;
+    --muted: #9898a2;
+    --subtle: #858594;
     --white: #ffffff;
     --green: #22c55e;
     --amber: #eab308;
@@ -33,6 +33,37 @@ body {
 
 .hidden {
     display: none !important;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
+
+.skip-link:focus {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    z-index: 200;
+    background: var(--white);
+    color: #09090b;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
 }
 
 .mono {
@@ -354,6 +385,7 @@ code {
     display: flex;
     gap: 4px;
     flex-wrap: wrap;
+    min-height: 28px;
 }
 
 .platform-pill {
@@ -733,6 +765,7 @@ code {
     margin-bottom: 12px;
 }
 
+.surface-head h2,
 .surface-head h3 {
     margin: 0;
     font-size: 0.88rem;
@@ -851,8 +884,13 @@ textarea {
     transition: border-color 0.12s ease;
 }
 
+h2.mb-sm {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
 input:focus, select:focus, textarea:focus {
-    outline: none;
     border-color: var(--border-strong);
 }
 
@@ -1113,6 +1151,19 @@ input[type="range"] {
     margin-top: 2px;
 }
 
+.graph-search {
+    max-width: 220px;
+    min-width: 150px !important;
+}
+
+.graph-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
 /* Graph Topology */
 .graph-stage {
     position: relative;
@@ -1197,27 +1248,50 @@ input[type="range"] {
     font-size: 0.79rem;
 }
 
-/* Slide-Over Config Drawer */
-.backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.62);
-    backdrop-filter: blur(2px);
-    z-index: 40;
+/* Native Top-Layer Dialogs (Slide-Over Drawer & Action Modal) */
+dialog:modal {
+    overscroll-behavior: contain;
+    color: var(--text);
 }
 
-.config-drawer {
+dialog::backdrop {
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(3px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+dialog.config-drawer {
     position: fixed;
-    top: 0;
-    right: 0;
-    width: min(440px, 100vw);
-    height: 100vh;
-    background: var(--surface);
+    inset: 0 0 0 auto;
+    margin: 0;
+    padding: 0;
+    border: none;
     border-left: 1px solid var(--border);
-    z-index: 50;
-    display: flex;
+    width: min(440px, 100vw);
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    background: var(--surface);
     flex-direction: column;
     box-shadow: -16px 0 40px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    transform: translateX(24px);
+    transition: opacity 0.18s ease, transform 0.2s ease, overlay 0.2s ease, display 0.2s ease;
+    transition-behavior: allow-discrete;
+}
+
+dialog.config-drawer[open] {
+    display: flex;
+    opacity: 1;
+    transform: translateX(0);
+}
+
+@starting-style {
+    dialog.config-drawer[open] {
+        opacity: 0;
+        transform: translateX(24px);
+    }
 }
 
 .drawer-head {
@@ -1229,9 +1303,10 @@ input[type="range"] {
     gap: 10px;
 }
 
-.drawer-head h2 {
+.drawer-head h1 {
     margin: 0 0 2px;
-    font-size: 0.96rem;
+    font-size: 0.98rem;
+    font-weight: 600;
     color: var(--white);
 }
 
@@ -1253,6 +1328,7 @@ input[type="range"] {
     border-bottom: none;
 }
 
+.drawer-section h2,
 .drawer-section h3 {
     margin: 0 0 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -1278,11 +1354,133 @@ input[type="range"] {
     gap: 8px;
 }
 
+/* Action Modal Dialog */
+dialog.action-modal {
+    margin: auto;
+    padding: 0;
+    width: min(440px, calc(100vw - 24px));
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    transition: opacity 0.16s ease, transform 0.16s ease, overlay 0.16s ease, display 0.16s ease;
+    transition-behavior: allow-discrete;
+}
+
+dialog.action-modal[open] {
+    display: block;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+@starting-style {
+    dialog.action-modal[open] {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+}
+
+.action-modal-form {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.action-modal-form h1 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--white);
+}
+
+.modal-desc {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+/* Toast Notifications (popover="manual" stack) */
+.toast-region {
+    position: fixed;
+    inset: auto 18px 18px auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    overflow: visible;
+    z-index: 90;
+    flex-direction: column;
+    gap: 8px;
+    max-width: min(380px, calc(100vw - 24px));
+    pointer-events: none;
+}
+
+.toast-region:not([popover]),
+.toast-region:is(:popover-open, .\:popover-open) {
+    display: flex;
+}
+
+.toast-item {
+    pointer-events: auto;
+    background: rgba(17, 17, 20, 0.97);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid var(--blue);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.toast-item.toast-success { border-left-color: var(--green); }
+.toast-item.toast-warn { border-left-color: var(--amber); }
+.toast-item.toast-error { border-left-color: var(--red); }
+
+.toast-close {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px 6px;
+}
+
 .empty-msg, .empty-cell {
     color: var(--muted);
     text-align: center;
     padding: 22px;
     font-size: 0.82rem;
+}
+
+@media (pointer: coarse) {
+    .btn,
+    .nav-item,
+    .platform-pill,
+    .seg-btn {
+        min-block-size: 36px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }
 
 /* Responsive */

@@ -350,6 +350,43 @@ class TestHttpApi(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertGreaterEqual(json.loads(del_all_raw)["deleted_count"], 1)
 
+    def test_security_headers_favicon_and_bad_input_returns_400(self) -> None:
+        # Security headers & favicon 200 OK
+        with urlopen(f"{self.base}/api/health", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
+            self.assertEqual(resp.headers.get("Referrer-Policy"), "no-referrer")
+            self.assertIn("default-src 'self'", resp.headers.get("Content-Security-Policy", ""))
+
+        for icon_path in ("/favicon.ico", "/favicon.svg"):
+            with urlopen(f"{self.base}{icon_path}", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("image/svg+xml", resp.headers.get("Content-Type", ""))
+
+        # Malformed query/body params must return 400 (never 500)
+        _, _, r_raw = self._req(
+            "/api/runs",
+            method="POST",
+            body={"auto_start": False, "config": {"platform": "x", "mode": "demo"}},
+        )
+        run_id = json.loads(r_raw)["run"]["id"]
+
+        bad_requests = [
+            ("GET", f"/api/runs/{run_id}/logs?limit=abc", None),
+            ("POST", "/api/runs", {"auto_start": False, "config": {"workers": "not-an-int"}}),
+            ("POST", f"/api/runs/{run_id}/review/bulk", {"decision": "approved", "min_score": "bad"}),
+            ("POST", "/api/audit/live", {"platform": "bluesky", "handle": "bsky.app", "limit": "bad"}),
+        ]
+        for method, path, body in bad_requests:
+            data = json.dumps(body).encode("utf-8") if body is not None else None
+            headers = {"Content-Type": "application/json"} if data is not None else {}
+            req = Request(f"{self.base}{path}", data=data, headers=headers, method=method)
+            with self.assertRaises(HTTPError) as ctx_err:
+                urlopen(req, timeout=5)
+            self.assertEqual(ctx_err.exception.code, 400, f"Expected 400 for {method} {path}")
+            ctx_err.exception.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Dict, List, Optional
 
 from connectors.base import BaseConnector, ConnectorAuthError
@@ -20,6 +21,7 @@ class XApiConnector(BaseConnector):
 
     def __init__(self) -> None:
         super().__init__()
+        self._lock = threading.Lock()
         self._id_cache: Dict[str, str] = {}
 
     @staticmethod
@@ -58,7 +60,8 @@ class XApiConnector(BaseConnector):
             return None
         uid = str(user.get("id") or "")
         if uid:
-            self._id_cache[username] = uid
+            with self._lock:
+                self._id_cache[username] = uid
         metrics = user.get("public_metrics") or {}
         ext_url = ""
         entities = user.get("entities") or {}
@@ -85,12 +88,14 @@ class XApiConnector(BaseConnector):
         username = normalize_handle(handle, "x")
         if not username:
             return []
-        uid = self._id_cache.get(username)
+        with self._lock:
+            uid = self._id_cache.get(username)
         if not uid:
             prof = self.fetch_profile(username, slot=slot)
             if not prof:
                 return []
-            uid = self._id_cache.get(username)
+            with self._lock:
+                uid = self._id_cache.get(username)
         if not uid:
             return []
         data, _ = self._get_json(

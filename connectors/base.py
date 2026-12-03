@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import threading
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
@@ -39,13 +41,21 @@ class BaseConnector(ABC):
     auth_description: str = ""
 
     def __init__(self) -> None:
-        self._session = requests.Session()
-        self._session.headers.update(
-            {
-                "User-Agent": USER_AGENT,
-                "Accept": "application/json",
-            }
-        )
+        self._thread_local = threading.local()
+
+    @property
+    def _session(self) -> requests.Session:
+        sess = getattr(self._thread_local, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            sess.headers.update(
+                {
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/json",
+                }
+            )
+            self._thread_local.session = sess
+        return sess
 
     def _get_json(
         self,
@@ -63,7 +73,19 @@ class BaseConnector(ABC):
         except requests.RequestException as exc:
             raise ConnectorError(f"Network error calling {self.display_name}: {exc}") from exc
 
-        if resp.status_code in (401, 403):
+        if resp.status_code == 403:
+            body_lower = (resp.text or "").lower()
+            rem = resp.headers.get("X-RateLimit-Remaining")
+            if rem == "0" or "rate limit" in body_lower or "secondary rate limit" in body_lower:
+                retry_after = self._parse_retry_after(resp.headers)
+                raise RateLimitError(
+                    f"{self.display_name} API rate-limited (HTTP 403), cooldown {int(retry_after)}s.",
+                    retry_after=retry_after,
+                )
+            raise ConnectorAuthError(
+                f"{self.display_name} API auth error (HTTP {resp.status_code}): check token permissions."
+            )
+        if resp.status_code == 401:
             raise ConnectorAuthError(
                 f"{self.display_name} API auth error (HTTP {resp.status_code}): check token permissions."
             )
@@ -87,19 +109,18 @@ class BaseConnector(ABC):
 
     @staticmethod
     def _parse_retry_after(headers: requests.structures.CaseInsensitiveDict) -> float:
-        import time
-
         if "retry-after" in headers:
             try:
                 return max(5.0, float(headers["retry-after"]))
             except ValueError:
                 pass
-        if "x-rate-limit-reset" in headers:
-            try:
-                reset_ts = float(headers["x-rate-limit-reset"])
-                return max(5.0, min(900.0, reset_ts - time.time() + 1.0))
-            except ValueError:
-                pass
+        for hdr_name in ("x-rate-limit-reset", "x-ratelimit-reset"):
+            if hdr_name in headers:
+                try:
+                    reset_ts = float(headers[hdr_name])
+                    return max(5.0, min(900.0, reset_ts - time.time() + 1.0))
+                except ValueError:
+                    pass
         return 60.0
 
     @abstractmethod

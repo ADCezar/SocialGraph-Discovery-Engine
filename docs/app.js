@@ -17,6 +17,8 @@
         presetId: 'ai-ml',
         currentRunId: null,
         pollTimer: null,
+        refreshInFlight: false,
+        refreshQueued: false,
         profiles: [],
         reviewProfiles: [],
         triageFocusIdx: 0,
@@ -29,6 +31,7 @@
         graphData: { nodes: [], edges: [] },
         graphTransform: { x: 0, y: 0, scale: 1 },
         graphLayout: new Map(),
+        graphSearch: '',
         draggingGraph: false,
         dragStart: { x: 0, y: 0 }
     };
@@ -57,10 +60,18 @@
         openConfigBtn: $('openConfigBtn'),
         closeConfigBtn: $('closeConfigBtn'),
         configDrawer: $('configDrawer'),
-        drawerBackdrop: $('drawerBackdrop'),
         drawerDoneBtn: $('drawerDoneBtn'),
         drawerRescoreBtn: $('drawerRescoreBtn'),
         drawerStartBtn: $('drawerStartBtn'),
+        actionModal: $('actionModal'),
+        actionModalTitle: $('actionModalTitle'),
+        actionModalDesc: $('actionModalDesc'),
+        actionModalField: $('actionModalField'),
+        actionModalLabel: $('actionModalLabel'),
+        actionModalInput: $('actionModalInput'),
+        actionModalConfirmBtn: $('actionModalConfirmBtn'),
+        toastRegion: $('toastRegion'),
+        srAnnouncer: $('srAnnouncer'),
         presetSelect: $('presetSelect'),
         savePresetBtn: $('savePresetBtn'),
         deletePresetBtn: $('deletePresetBtn'),
@@ -121,7 +132,12 @@
         rescoreFromReviewBtn: $('rescoreFromReviewBtn'),
         reviewList: $('reviewQueueList'),
         hideRejectedGraph: $('hideRejectedGraph'),
+        graphSearchInput: $('graphSearchInput'),
+        graphZoomInBtn: $('graphZoomInBtn'),
+        graphZoomOutBtn: $('graphZoomOutBtn'),
         resetGraphBtn: $('resetGraphBtn'),
+        exportGraphSvgBtn: $('exportGraphSvgBtn'),
+        exportGraphPngBtn: $('exportGraphPngBtn'),
         graphStats: $('graphStats'),
         graphCanvas: $('graphCanvas'),
         graphTooltip: $('graphTooltip'),
@@ -195,6 +211,173 @@
             .replace(/"/g, '&quot;');
     }
 
+    function safeUrl(raw) {
+        const val = String(raw || '').trim();
+        if (!val) return '#';
+        try {
+            const u = new URL(val, window.location.origin);
+            return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '#';
+        } catch {
+            return '#';
+        }
+    }
+
+    function debounce(fn, delayMs = 180) {
+        let timer = null;
+        return (...args) => {
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(() => fn(...args), delayMs);
+        };
+    }
+
+    function announceStatus(message) {
+        const clean = String(message || '').trim();
+        if (!clean) return;
+        if (typeof document.ariaNotify === 'function') {
+            try {
+                document.ariaNotify(clean);
+                return;
+            } catch { /* fallback to live region */ }
+        }
+        if (els.srAnnouncer) {
+            els.srAnnouncer.textContent = '';
+            setTimeout(() => { els.srAnnouncer.textContent = clean; }, 20);
+        }
+    }
+
+    function showToast(message, variant = 'info', durationMs = 4200) {
+        const clean = String(message || '').trim();
+        if (!clean || !els.toastRegion) return;
+        // Suppress toasts while a blocking modal dialog is open so announcements aren't swallowed
+        if (els.actionModal?.open) {
+            announceStatus(clean);
+            return;
+        }
+
+        const toast = document.createElement('div');
+        toast.className = `toast-item toast-${variant}`;
+
+        const textSpan = document.createElement('span');
+        textSpan.textContent = clean;
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn btn-ghost btn-sm toast-close';
+        closeBtn.setAttribute('aria-label', 'Dismiss notification');
+        closeBtn.textContent = '\u00d7';
+
+        toast.append(textSpan, closeBtn);
+        els.toastRegion.appendChild(toast);
+
+        if (typeof els.toastRegion.showPopover === 'function' && !els.toastRegion.matches(':popover-open')) {
+            try { els.toastRegion.showPopover(); } catch { /* ignore */ }
+        }
+        announceStatus(clean);
+
+        let timerId = null;
+        let hoveredOrFocused = false;
+        const dismiss = (manageFocus = false) => {
+            if (timerId) clearTimeout(timerId);
+            const wasFocused = manageFocus && toast.contains(document.activeElement);
+            const nextToast = toast.nextElementSibling || toast.previousElementSibling;
+            toast.remove();
+            if (els.toastRegion.children.length === 0 && typeof els.toastRegion.hidePopover === 'function') {
+                try { els.toastRegion.hidePopover(); } catch { /* ignore */ }
+            }
+            if (wasFocused && nextToast) {
+                nextToast.querySelector('button')?.focus();
+            }
+        };
+
+        const scheduleHide = () => {
+            if (durationMs <= 0 || hoveredOrFocused) return;
+            if (timerId) clearTimeout(timerId);
+            timerId = setTimeout(() => dismiss(false), durationMs);
+        };
+
+        toast.addEventListener('mouseenter', () => { hoveredOrFocused = true; if (timerId) clearTimeout(timerId); });
+        toast.addEventListener('mouseleave', () => { hoveredOrFocused = false; scheduleHide(); });
+        toast.addEventListener('focusin', () => { hoveredOrFocused = true; if (timerId) clearTimeout(timerId); });
+        toast.addEventListener('focusout', () => { hoveredOrFocused = false; scheduleHide(); });
+        closeBtn.addEventListener('click', () => dismiss(true));
+
+        scheduleHide();
+    }
+
+    function openActionDialog({
+        title = 'Confirm Action',
+        message = '',
+        confirmText = 'Confirm',
+        danger = false,
+        promptMode = false,
+        label = 'Value',
+        defaultValue = '',
+        placeholder = ''
+    }) {
+        const dialog = els.actionModal;
+        if (!dialog || typeof dialog.showModal !== 'function') {
+            if (promptMode) return Promise.resolve(window.prompt(message || title, defaultValue));
+            return Promise.resolve(window.confirm(message || title));
+        }
+        return new Promise((resolve) => {
+            els.actionModalTitle.textContent = title;
+            els.actionModalDesc.textContent = message;
+            els.actionModalConfirmBtn.textContent = confirmText;
+            els.actionModalConfirmBtn.className = danger ? 'btn btn-danger-outline' : 'btn btn-white';
+
+            if (promptMode) {
+                els.actionModalField.classList.remove('hidden');
+                els.actionModalLabel.textContent = label;
+                els.actionModalInput.value = defaultValue;
+                els.actionModalInput.placeholder = placeholder;
+            } else {
+                els.actionModalField.classList.add('hidden');
+                els.actionModalInput.value = '';
+            }
+
+            dialog.returnValue = '';
+            const onClose = () => {
+                dialog.removeEventListener('close', onClose);
+                const ret = dialog.returnValue;
+                dialog.returnValue = '';
+                if (promptMode) {
+                    resolve(ret === 'confirm' ? els.actionModalInput.value : null);
+                } else {
+                    resolve(ret === 'confirm');
+                }
+            };
+            dialog.addEventListener('close', onClose);
+            dialog.showModal();
+            if (promptMode) {
+                setTimeout(() => {
+                    els.actionModalInput.focus();
+                    els.actionModalInput.select();
+                }, 0);
+            }
+        });
+    }
+
+    function openConfirmDialog(opts) {
+        return openActionDialog({ ...opts, promptMode: false });
+    }
+
+    function openPromptDialog(opts) {
+        return openActionDialog({ ...opts, promptMode: true });
+    }
+
+    function enableClosedByFallback(dialog) {
+        if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+        const isOutside = (ev) => {
+            const r = dialog.getBoundingClientRect();
+            return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', (ev) => { pressedOutside = isOutside(ev); });
+        dialog.addEventListener('pointerup', (ev) => {
+            if (pressedOutside && isOutside(ev) && dialog.open) dialog.close();
+        });
+    }
+
     async function apiJson(path, options = {}) {
         const resp = await fetch(path, {
             headers: { 'Content-Type': 'application/json' },
@@ -218,8 +401,16 @@
     }
 
     function setDrawerOpen(open) {
-        els.configDrawer.classList.toggle('hidden', !open);
-        els.drawerBackdrop.classList.toggle('hidden', !open);
+        const dialog = els.configDrawer;
+        if (!dialog) return;
+        if (open) {
+            if (!dialog.open && typeof dialog.showModal === 'function') {
+                dialog.returnValue = '';
+                dialog.showModal();
+            }
+        } else if (dialog.open) {
+            dialog.close();
+        }
     }
 
     function setMobileNavOpen(open) {
@@ -316,7 +507,7 @@
     }
 
     function renderPlatformControls() {
-        els.platformPills.innerHTML = '';
+        els.platformPills.replaceChildren();
         appState.meta.platforms.forEach(p => {
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -454,37 +645,59 @@
     async function handleDeleteRun() {
         const targetId = els.runHistorySelect.value || appState.currentRunId;
         if (!targetId) return;
-        if (!window.confirm(`Delete saved run ${targetId} and its indexed profiles?`)) return;
-        if (appState.pollTimer) {
-            clearInterval(appState.pollTimer);
-            appState.pollTimer = null;
-        }
-        if (appState.backendOnline) {
-            await apiJson(`/api/runs/${targetId}`, { method: 'DELETE' });
-        } else {
-            window.SocialGraphDemoEngine.deleteRun(targetId);
-        }
-        if (appState.currentRunId === targetId) {
-            appState.currentRunId = null;
-            await handleNewSearch();
-        } else {
-            await refreshRunHistory();
+        const confirmed = await openConfirmDialog({
+            title: 'Delete Saved Run',
+            message: `Delete saved run ${targetId} and all of its indexed profiles and edges?`,
+            confirmText: 'Delete Run',
+            danger: true
+        });
+        if (!confirmed) return;
+        try {
+            if (appState.pollTimer) {
+                clearInterval(appState.pollTimer);
+                appState.pollTimer = null;
+            }
+            if (appState.backendOnline) {
+                await apiJson(`/api/runs/${targetId}`, { method: 'DELETE' });
+            } else {
+                window.SocialGraphDemoEngine.deleteRun(targetId);
+            }
+            if (appState.currentRunId === targetId) {
+                appState.currentRunId = null;
+                await handleNewSearch();
+            } else {
+                await refreshRunHistory();
+            }
+            showToast(`Deleted run ${targetId}.`, 'success');
+        } catch (err) {
+            showToast(`Delete failed: ${err.message}`, 'error');
         }
     }
 
     async function handleDeleteAllRuns() {
-        if (!window.confirm('Delete ALL saved discovery runs, profiles, and graphs?')) return;
-        if (appState.pollTimer) {
-            clearInterval(appState.pollTimer);
-            appState.pollTimer = null;
+        const confirmed = await openConfirmDialog({
+            title: 'Clear All Saved Runs',
+            message: 'Delete ALL saved discovery runs, profiles, and graphs? This cannot be undone.',
+            confirmText: 'Clear All Runs',
+            danger: true
+        });
+        if (!confirmed) return;
+        try {
+            if (appState.pollTimer) {
+                clearInterval(appState.pollTimer);
+                appState.pollTimer = null;
+            }
+            if (appState.backendOnline) {
+                await apiJson('/api/runs', { method: 'DELETE' });
+            } else {
+                window.SocialGraphDemoEngine.deleteAllRuns();
+            }
+            appState.currentRunId = null;
+            await handleNewSearch();
+            showToast('All saved discovery runs cleared.', 'success');
+        } catch (err) {
+            showToast(`Clear runs failed: ${err.message}`, 'error');
         }
-        if (appState.backendOnline) {
-            await apiJson('/api/runs', { method: 'DELETE' });
-        } else {
-            window.SocialGraphDemoEngine.deleteAllRuns();
-        }
-        appState.currentRunId = null;
-        await handleNewSearch();
     }
 
     async function handleMasterExport(fmt) {
@@ -560,7 +773,7 @@
             return `
                 <tr>
                     <td>
-                        <a class="profile-link" href="${escapeHtml(p.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(p.handle)}</a>
+                        <a class="profile-link" href="${escapeHtml(safeUrl(p.profile_url))}" target="_blank" rel="noopener noreferrer">@${escapeHtml(p.handle)}</a>
                         <div>${escapeHtml(p.display_name || '')}</div>
                         <div class="bio-snippet">${escapeHtml(p.bio || '')}</div>
                     </td>
@@ -622,7 +835,7 @@
                 <article class="review-card${idx === appState.triageFocusIdx ? ' kbd-focused' : ''}" data-pid="${p.id}" data-idx="${idx}">
                     <div class="review-card-head">
                         <div>
-                            <a class="profile-link" href="${escapeHtml(p.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(p.handle)}</a>
+                            <a class="profile-link" href="${escapeHtml(safeUrl(p.profile_url))}" target="_blank" rel="noopener noreferrer">@${escapeHtml(p.handle)}</a>
                             <div><strong>${escapeHtml(p.display_name || p.handle)}</strong> · <span class="mono muted">${p.followers != null ? `${Number(p.followers).toLocaleString()} followers` : 'N/A'}</span></div>
                         </div>
                         <span class="status-tag status-review">Score ${p.score}</span>
@@ -649,12 +862,27 @@
             card.querySelectorAll('[data-review]').forEach(btn => {
                 btn.addEventListener('click', () => handleReviewAction(pid, btn.dataset.review));
             });
-            card.querySelector('[data-add-wl]')?.addEventListener('click', () => {
-                const tok = window.prompt('Token to append to Whitelist rules (blank = approve only):', '') || '';
+            card.querySelector('[data-add-wl]')?.addEventListener('click', async () => {
+                const tok = await openPromptDialog({
+                    title: 'Add Whitelist Keyword',
+                    message: 'Append a keyword token to the active run whitelist and approve this entity (leave blank to approve only).',
+                    label: 'Whitelist Keyword',
+                    placeholder: 'e.g. robotics',
+                    confirmText: 'Apply & Approve'
+                });
+                if (tok === null) return;
                 handleReviewAction(pid, 'approved', tok.trim(), '');
             });
-            card.querySelector('[data-add-bl]')?.addEventListener('click', () => {
-                const tok = window.prompt('Token to append to Blacklist rules (blank = reject only):', '') || '';
+            card.querySelector('[data-add-bl]')?.addEventListener('click', async () => {
+                const tok = await openPromptDialog({
+                    title: 'Add Blacklist Keyword',
+                    message: 'Append a keyword token to the active run blacklist and reject this entity (leave blank to reject only).',
+                    label: 'Blacklist Keyword',
+                    placeholder: 'e.g. airdrop',
+                    confirmText: 'Apply & Reject',
+                    danger: true
+                });
+                if (tok === null) return;
                 handleReviewAction(pid, 'rejected', '', tok.trim());
             });
         });
@@ -711,8 +939,9 @@
             }
             await refreshActiveRun();
             await refreshRunHistory();
+            showToast(`Bulk ${decision} applied.`, 'success');
         } catch (err) {
-            window.alert(`Bulk action failed: ${err.message}`);
+            showToast(`Bulk action failed: ${err.message}`, 'error');
         }
     }
 
@@ -720,18 +949,20 @@
         if (!appState.currentRunId) return;
         const config = buildConfigFromForm();
         try {
+            let res;
             if (appState.backendOnline) {
-                await apiJson(`/api/runs/${appState.currentRunId}/rescore`, {
+                res = await apiJson(`/api/runs/${appState.currentRunId}/rescore`, {
                     method: 'POST',
                     body: JSON.stringify({ config, clear_overrides: clearOverrides })
                 });
             } else {
-                window.SocialGraphDemoEngine.rescoreRun(appState.currentRunId, config, clearOverrides);
+                res = window.SocialGraphDemoEngine.rescoreRun(appState.currentRunId, config, clearOverrides);
             }
             await refreshActiveRun();
             await refreshRunHistory();
+            showToast(`Re-scored ${res?.rescored_count ?? 0} cached profile(s) with zero API quota.`, 'success');
         } catch (err) {
-            window.alert(`Re-score failed: ${err.message}`);
+            showToast(`Re-score failed: ${err.message}`, 'error');
         }
     }
 
@@ -761,8 +992,21 @@
         }
     }
 
+    function getVisibleGraphData() {
+        const hideRejected = els.hideRejectedGraph.checked;
+        const nodes = appState.graphData.nodes.filter(n => !hideRejected || n.status !== 'rejected');
+        const visibleIds = new Set(nodes.map(n => n.id));
+        const edges = appState.graphData.edges.filter(e => visibleIds.has(e.source) && visibleIds.has(e.target));
+        return { nodes, edges };
+    }
+
     function drawGraph() {
         const canvas = els.graphCanvas;
+        const { nodes, edges } = getVisibleGraphData();
+        els.graphStats.textContent = `${nodes.length} nodes · ${edges.length} edges`;
+        if (els.exportGraphSvgBtn) els.exportGraphSvgBtn.disabled = nodes.length === 0;
+        if (els.exportGraphPngBtn) els.exportGraphPngBtn.disabled = nodes.length === 0;
+
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const dpr = window.devicePixelRatio || 1;
@@ -772,19 +1016,175 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, rect.width, rect.height);
 
-        const hideRejected = els.hideRejectedGraph.checked;
-        const nodes = appState.graphData.nodes.filter(n => !hideRejected || n.status !== 'rejected');
-        const visibleIds = new Set(nodes.map(n => n.id));
-        const edges = appState.graphData.edges.filter(e => visibleIds.has(e.source) && visibleIds.has(e.target));
-        els.graphStats.textContent = `${nodes.length} nodes · ${edges.length} edges`;
-
         layoutGraphNodes(nodes);
+        const query = appState.graphSearch.trim().toLowerCase();
 
         ctx.save();
         ctx.translate(appState.graphTransform.x, appState.graphTransform.y);
         ctx.scale(appState.graphTransform.scale, appState.graphTransform.scale);
 
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1;
+        edges.forEach(e => {
+            const s = appState.graphLayout.get(e.source);
+            const t = appState.graphLayout.get(e.target);
+            if (!s || !t) return;
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(t.x, t.y);
+            ctx.stroke();
+        });
+
+        const colors = { approved: '#22c55e', review: '#eab308', rejected: '#ef4444' };
+        nodes.forEach(n => {
+            const pos = appState.graphLayout.get(n.id);
+            if (!pos) return;
+            const inDeg = n.in_degree || 0;
+            const isHub = inDeg >= 2;
+            const isMatch = query && (
+                String(n.handle || '').toLowerCase().includes(query) ||
+                String(n.display_name || '').toLowerCase().includes(query)
+            );
+            const r = n.depth === 0 ? 8 : Math.min(9.5, 5.5 + Math.min(4, inDeg) * 0.85);
+            if (isMatch) {
+                ctx.beginPath();
+                ctx.arc(pos.x, pos.y, r + 5, 0, Math.PI * 2);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+            ctx.fillStyle = colors[n.status] || '#8a8a93';
+            ctx.fill();
+            if (n.depth === 0 || isHub) {
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = n.depth === 0 ? '#60a5fa' : '#38bdf8';
+                ctx.stroke();
+            }
+            ctx.fillStyle = isMatch ? '#ffffff' : '#d4d4d8';
+            ctx.font = isMatch ? 'bold 10.5px ui-monospace, monospace' : '10px ui-monospace, monospace';
+            ctx.fillText(`@${n.handle}`, pos.x + r + 4, pos.y + 3);
+        });
+        ctx.restore();
+    }
+
+    function zoomGraphBy(factor) {
+        const rect = els.graphCanvas.getBoundingClientRect();
+        const cx = (rect.width || 760) / 2;
+        const cy = (rect.height || 500) / 2;
+        const prevScale = appState.graphTransform.scale;
+        const nextScale = Math.max(0.4, Math.min(2.5, prevScale * factor));
+        const ratio = nextScale / prevScale;
+        appState.graphTransform.x = cx - (cx - appState.graphTransform.x) * ratio;
+        appState.graphTransform.y = cy - (cy - appState.graphTransform.y) * ratio;
+        appState.graphTransform.scale = nextScale;
+        drawGraph();
+    }
+
+    function focusGraphSearchNode() {
+        const q = appState.graphSearch.trim().toLowerCase();
+        if (!q) return;
+        const { nodes } = getVisibleGraphData();
+        layoutGraphNodes(nodes);
+        const match = nodes.find(n =>
+            String(n.handle || '').toLowerCase().includes(q) ||
+            String(n.display_name || '').toLowerCase().includes(q)
+        );
+        if (!match) {
+            showToast(`No visible node matching "${appState.graphSearch.trim()}".`, 'warn');
+            return;
+        }
+        const pos = appState.graphLayout.get(match.id);
+        const rect = els.graphCanvas.getBoundingClientRect();
+        if (pos && rect.width && rect.height) {
+            appState.graphTransform.scale = 1.25;
+            appState.graphTransform.x = rect.width / 2 - pos.x * 1.25;
+            appState.graphTransform.y = rect.height / 2 - pos.y * 1.25;
+            drawGraph();
+        }
+    }
+
+    function exportGraphSvg() {
+        const { nodes, edges } = getVisibleGraphData();
+        if (!nodes.length) return;
+        layoutGraphNodes(nodes);
+
+        const pad = 70;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        nodes.forEach(n => {
+            const p = appState.graphLayout.get(n.id);
+            if (!p) return;
+            minX = Math.min(minX, p.x);
+            minY = Math.min(minY, p.y);
+            maxX = Math.max(maxX, p.x + 120);
+            maxY = Math.max(maxY, p.y + 20);
+        });
+        const width = Math.max(820, Math.round(maxX - minX + pad * 2));
+        const height = Math.max(540, Math.round(maxY - minY + pad * 2));
+        const ox = pad - minX;
+        const oy = pad - minY;
+        const colors = { approved: '#22c55e', review: '#eab308', rejected: '#ef4444' };
+
+        const edgeSvg = edges.map(e => {
+            const s = appState.graphLayout.get(e.source);
+            const t = appState.graphLayout.get(e.target);
+            if (!s || !t) return '';
+            return `<line x1="${(s.x + ox).toFixed(1)}" y1="${(s.y + oy).toFixed(1)}" x2="${(t.x + ox).toFixed(1)}" y2="${(t.y + oy).toFixed(1)}" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>`;
+        }).join('');
+
+        const nodeSvg = nodes.map(n => {
+            const pos = appState.graphLayout.get(n.id);
+            if (!pos) return '';
+            const cx = (pos.x + ox).toFixed(1);
+            const cy = (pos.y + oy).toFixed(1);
+            const inDeg = n.in_degree || 0;
+            const isHub = inDeg >= 2;
+            const r = (n.depth === 0 ? 8 : Math.min(9.5, 5.5 + Math.min(4, inDeg) * 0.85)).toFixed(1);
+            const fill = colors[n.status] || '#8a8a93';
+            const ring = (n.depth === 0 || isHub)
+                ? ` stroke="${n.depth === 0 ? '#60a5fa' : '#38bdf8'}" stroke-width="2"`
+                : '';
+            const tx = (pos.x + ox + Number(r) + 4).toFixed(1);
+            const ty = (pos.y + oy + 3).toFixed(1);
+            return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"${ring}/><text x="${tx}" y="${ty}" fill="#d4d4d8" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10">@${escapeHtml(n.handle)}</text>`;
+        }).join('');
+
+        const runTag = appState.currentRunId || 'snapshot';
+        const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n<rect width="100%" height="100%" fill="#060608"/>\n<g>${edgeSvg}</g>\n<g>${nodeSvg}</g>\n<rect x="14" y="${height - 36}" width="380" height="24" rx="5" fill="#0a0a0c" stroke="rgba(255,255,255,0.12)"/>\n<text x="24" y="${height - 20}" fill="#9898a2" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10">SocialGraph · ${escapeHtml(runTag)} · ${nodes.length} nodes · ${edges.length} edges</text>\n</svg>`;
+        downloadTextFile(`socialgraph_topology_${runTag}.svg`, svg, 'image/svg+xml');
+        showToast('Exported graph topology SVG.', 'success');
+    }
+
+    function exportGraphPng() {
+        const { nodes, edges } = getVisibleGraphData();
+        if (!nodes.length) return;
+        layoutGraphNodes(nodes);
+
+        const rect = els.graphCanvas.getBoundingClientRect();
+        const w = Math.max(820, Math.round(rect.width || 820));
+        const h = Math.max(520, Math.round(rect.height || 520));
+        const scale = 2;
+        const off = document.createElement('canvas');
+        off.width = w * scale;
+        off.height = h * scale;
+        const ctx = off.getContext('2d');
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+        ctx.fillStyle = '#060608';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        for (let gx = 10; gx < w; gx += 20) {
+            for (let gy = 10; gy < h; gy += 20) {
+                ctx.fillRect(gx, gy, 1, 1);
+            }
+        }
+
+        ctx.save();
+        ctx.translate(appState.graphTransform.x, appState.graphTransform.y);
+        ctx.scale(appState.graphTransform.scale, appState.graphTransform.scale);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
         ctx.lineWidth = 1;
         edges.forEach(e => {
             const s = appState.graphLayout.get(e.source);
@@ -817,57 +1217,92 @@
             ctx.fillText(`@${n.handle}`, pos.x + r + 4, pos.y + 3);
         });
         ctx.restore();
+
+        const runTag = appState.currentRunId || 'snapshot';
+        ctx.fillStyle = 'rgba(10, 10, 12, 0.92)';
+        ctx.fillRect(12, h - 34, 340, 22);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.strokeRect(12, h - 34, 340, 22);
+        ctx.fillStyle = '#9898a2';
+        ctx.font = '10px ui-monospace, monospace';
+        ctx.fillText(`SocialGraph · ${runTag} · ${nodes.length} nodes · ${edges.length} edges`, 20, h - 19);
+
+        off.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `socialgraph_topology_${runTag}.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('Exported graph topology PNG.', 'success');
+        }, 'image/png');
     }
 
     async function refreshActiveRun() {
         if (!appState.currentRunId) return;
-        let runObj, workers, logs, profiles, reviewProfiles, graph;
-        const statusF = els.profileStatus.value;
-        const searchF = els.profileSearch.value;
-        const sortF = els.profileSort.value;
-        const revSearch = els.reviewSearchInput.value;
-        const revSort = els.reviewSortSelect.value;
-
-        if (appState.backendOnline) {
-            const [runRes, profRes, revRes, logRes, graphRes] = await Promise.all([
-                apiJson(`/api/runs/${appState.currentRunId}`),
-                apiJson(`/api/runs/${appState.currentRunId}/profiles?status=${encodeURIComponent(statusF)}&search=${encodeURIComponent(searchF)}&sort=${encodeURIComponent(sortF)}`),
-                apiJson(`/api/runs/${appState.currentRunId}/profiles?status=review&search=${encodeURIComponent(revSearch)}&sort=${encodeURIComponent(revSort)}`),
-                apiJson(`/api/runs/${appState.currentRunId}/logs?limit=120`),
-                apiJson(`/api/runs/${appState.currentRunId}/graph`)
-            ]);
-            runObj = runRes.run;
-            workers = runRes.workers || [];
-            profiles = profRes.profiles || [];
-            reviewProfiles = revRes.profiles || [];
-            logs = logRes.logs || [];
-            graph = graphRes;
-        } else {
-            const res = window.SocialGraphDemoEngine.getRun(appState.currentRunId);
-            runObj = res?.run;
-            workers = res?.workers || [];
-            profiles = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, statusF, searchF, sortF);
-            reviewProfiles = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, 'review', revSearch, revSort);
-            logs = window.SocialGraphDemoEngine.getLogs(appState.currentRunId);
-            graph = window.SocialGraphDemoEngine.getGraph(appState.currentRunId);
+        if (appState.refreshInFlight) {
+            appState.refreshQueued = true;
+            return;
         }
+        appState.refreshInFlight = true;
+        try {
+            let runObj, workers, logs, profiles, reviewProfiles, graph;
+            const statusF = els.profileStatus.value;
+            const searchF = els.profileSearch.value;
+            const sortF = els.profileSort.value;
+            const revSearch = els.reviewSearchInput.value;
+            const revSort = els.reviewSortSelect.value;
 
-        if (!runObj) return;
-        appState.profiles = profiles;
-        appState.graphData = graph;
-        updateControlButtons(runObj.status);
-        renderOverview(runObj, workers, logs);
-        renderProfilesTable(profiles);
-        renderReviewQueue(reviewProfiles);
-        drawGraph();
+            if (appState.backendOnline) {
+                const [runRes, profRes, revRes, logRes, graphRes] = await Promise.all([
+                    apiJson(`/api/runs/${appState.currentRunId}`),
+                    apiJson(`/api/runs/${appState.currentRunId}/profiles?status=${encodeURIComponent(statusF)}&search=${encodeURIComponent(searchF)}&sort=${encodeURIComponent(sortF)}`),
+                    apiJson(`/api/runs/${appState.currentRunId}/profiles?status=review&search=${encodeURIComponent(revSearch)}&sort=${encodeURIComponent(revSort)}`),
+                    apiJson(`/api/runs/${appState.currentRunId}/logs?limit=120`),
+                    apiJson(`/api/runs/${appState.currentRunId}/graph`)
+                ]);
+                runObj = runRes.run;
+                workers = runRes.workers || [];
+                profiles = profRes.profiles || [];
+                reviewProfiles = revRes.profiles || [];
+                logs = logRes.logs || [];
+                graph = graphRes;
+            } else {
+                const res = window.SocialGraphDemoEngine.getRun(appState.currentRunId);
+                runObj = res?.run;
+                workers = res?.workers || [];
+                profiles = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, statusF, searchF, sortF);
+                reviewProfiles = window.SocialGraphDemoEngine.getProfiles(appState.currentRunId, 'review', revSearch, revSort);
+                logs = window.SocialGraphDemoEngine.getLogs(appState.currentRunId);
+                graph = window.SocialGraphDemoEngine.getGraph(appState.currentRunId);
+            }
 
-        if (['completed', 'stopped', 'error'].includes(runObj.status) && appState.pollTimer) {
-            clearInterval(appState.pollTimer);
-            appState.pollTimer = null;
-            refreshRunHistory();
-        }
-        if (['completed', 'stopped', 'error'].includes(runObj.status)) {
-            refreshMasterCount();
+            if (!runObj) return;
+            appState.profiles = profiles;
+            appState.graphData = graph;
+            updateControlButtons(runObj.status);
+            renderOverview(runObj, workers, logs);
+            renderProfilesTable(profiles);
+            renderReviewQueue(reviewProfiles);
+            drawGraph();
+
+            if (['completed', 'stopped', 'error'].includes(runObj.status) && appState.pollTimer) {
+                clearInterval(appState.pollTimer);
+                appState.pollTimer = null;
+                refreshRunHistory();
+            }
+            if (['completed', 'stopped', 'error'].includes(runObj.status)) {
+                refreshMasterCount();
+            }
+        } finally {
+            appState.refreshInFlight = false;
+            if (appState.refreshQueued) {
+                appState.refreshQueued = false;
+                refreshActiveRun();
+            }
         }
     }
 
@@ -894,8 +1329,9 @@
             startPolling();
             await refreshActiveRun();
             await refreshRunHistory();
+            showToast(`Started ${config.platform.toUpperCase()} (${config.mode}) discovery run.`, 'info');
         } catch (err) {
-            window.alert(`Unable to start run: ${err.message}`);
+            showToast(`Unable to start run: ${err.message}`, 'error');
         }
     }
 
@@ -903,25 +1339,35 @@
         if (!appState.currentRunId) return;
         const isPaused = els.statusBadge.querySelector('.status-text')?.textContent === 'PAUSED';
         const action = isPaused ? 'resume' : 'pause';
-        if (appState.backendOnline) {
-            await apiJson(`/api/runs/${appState.currentRunId}/${action}`, { method: 'POST', body: '{}' });
-        } else {
-            window.SocialGraphDemoEngine.action(appState.currentRunId, action);
+        try {
+            if (appState.backendOnline) {
+                await apiJson(`/api/runs/${appState.currentRunId}/${action}`, { method: 'POST', body: '{}' });
+            } else {
+                window.SocialGraphDemoEngine.action(appState.currentRunId, action);
+            }
+            if (action === 'resume') startPolling();
+            await refreshActiveRun();
+            await refreshRunHistory();
+            showToast(action === 'resume' ? 'Discovery run resumed.' : 'Discovery run paused.', 'info');
+        } catch (err) {
+            showToast(`Action failed: ${err.message}`, 'error');
         }
-        if (action === 'resume') startPolling();
-        await refreshActiveRun();
-        await refreshRunHistory();
     }
 
     async function handleStop() {
         if (!appState.currentRunId) return;
-        if (appState.backendOnline) {
-            await apiJson(`/api/runs/${appState.currentRunId}/stop`, { method: 'POST', body: '{}' });
-        } else {
-            window.SocialGraphDemoEngine.action(appState.currentRunId, 'stop');
+        try {
+            if (appState.backendOnline) {
+                await apiJson(`/api/runs/${appState.currentRunId}/stop`, { method: 'POST', body: '{}' });
+            } else {
+                window.SocialGraphDemoEngine.action(appState.currentRunId, 'stop');
+            }
+            await refreshActiveRun();
+            await refreshRunHistory();
+            showToast('Discovery run stopped.', 'warn');
+        } catch (err) {
+            showToast(`Stop failed: ${err.message}`, 'error');
         }
-        await refreshActiveRun();
-        await refreshRunHistory();
     }
 
     async function handleNewSearch() {
@@ -1002,9 +1448,14 @@
             }).join('');
             els.auditSnapshotsList.querySelectorAll('[data-del-snap]').forEach(btn => {
                 btn.addEventListener('click', async () => {
-                    if (appState.backendOnline) await apiJson(`/api/audit/snapshots/${btn.dataset.delSnap}`, { method: 'DELETE' });
-                    else window.SocialGraphDemoEngine.deleteSnapshot(btn.dataset.delSnap);
-                    await refreshSnapshots();
+                    try {
+                        if (appState.backendOnline) await apiJson(`/api/audit/snapshots/${btn.dataset.delSnap}`, { method: 'DELETE' });
+                        else window.SocialGraphDemoEngine.deleteSnapshot(btn.dataset.delSnap);
+                        await refreshSnapshots();
+                        showToast('Deleted follower snapshot.', 'success');
+                    } catch (err) {
+                        showToast(`Delete snapshot failed: ${err.message}`, 'error');
+                    }
                 });
             });
         }
@@ -1089,7 +1540,7 @@
                 : '';
             return `
                 <tr>
-                    <td><a class="profile-link" href="${escapeHtml(item.profile_url)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(item.handle)}</a>${tagBadge}</td>
+                    <td><a class="profile-link" href="${escapeHtml(safeUrl(item.profile_url))}" target="_blank" rel="noopener noreferrer">@${escapeHtml(item.handle)}</a>${tagBadge}</td>
                     <td class="mono">${escapeHtml(item.platform.toUpperCase())}</td>
                     <td><span class="status-tag status-${tagCls}">${tagText}</span></td>
                     <td class="mono muted">${item.timestamp ? new Date(item.timestamp * 1000).toLocaleDateString() : '—'}</td>
@@ -1134,15 +1585,19 @@
         if (!followers_content.trim() && !following_content.trim()) return;
 
         appState.auditLastPayload = { type: 'export', label: `${platform}-export` };
-        if (appState.backendOnline) {
-            appState.auditResult = await apiJson('/api/audit/compare', {
-                method: 'POST',
-                body: JSON.stringify({ platform, followers_content, following_content, ignore_handles, snapshot_id })
-            });
-        } else {
-            appState.auditResult = window.SocialGraphDemoEngine.compareAudit(followers_content, following_content, ignore_handles, snapshot_id, platform);
+        try {
+            if (appState.backendOnline) {
+                appState.auditResult = await apiJson('/api/audit/compare', {
+                    method: 'POST',
+                    body: JSON.stringify({ platform, followers_content, following_content, ignore_handles, snapshot_id })
+                });
+            } else {
+                appState.auditResult = window.SocialGraphDemoEngine.compareAudit(followers_content, following_content, ignore_handles, snapshot_id, platform);
+            }
+            renderAuditResults();
+        } catch (err) {
+            showToast(`Audit failed: ${err.message}`, 'error');
         }
-        renderAuditResults();
     }
 
     async function runLiveAudit() {
@@ -1165,7 +1620,7 @@
             }
             renderAuditResults();
         } catch (err) {
-            window.alert(err.message);
+            showToast(err.message, 'error');
         }
     }
 
@@ -1196,9 +1651,21 @@
         `).join('');
         els.credBody.querySelectorAll('[data-del-cred]').forEach(btn => {
             btn.addEventListener('click', async () => {
-                if (appState.backendOnline) await apiJson(`/api/credentials/${btn.dataset.delCred}`, { method: 'DELETE' });
-                else window.SocialGraphDemoEngine.deleteCredential(btn.dataset.delCred);
-                await refreshCredentials();
+                const confirmed = await openConfirmDialog({
+                    title: 'Remove Credential Slot',
+                    message: 'Remove this API credential slot from the Credential Vault?',
+                    confirmText: 'Remove Slot',
+                    danger: true
+                });
+                if (!confirmed) return;
+                try {
+                    if (appState.backendOnline) await apiJson(`/api/credentials/${btn.dataset.delCred}`, { method: 'DELETE' });
+                    else window.SocialGraphDemoEngine.deleteCredential(btn.dataset.delCred);
+                    await refreshCredentials();
+                    showToast('Credential slot removed.', 'success');
+                } catch (err) {
+                    showToast(`Remove slot failed: ${err.message}`, 'error');
+                }
             });
         });
     }
@@ -1210,13 +1677,18 @@
         const cfg = buildConfigFromForm();
         const plat = els.dedupePlatSelect.value;
         let res;
-        if (appState.backendOnline) {
-            res = await apiJson('/api/import-dedupe', {
-                method: 'POST',
-                body: JSON.stringify({ content, format: 'auto', platform: plat, config: cfg })
-            });
-        } else {
-            res = window.SocialGraphDemoEngine.deduplicate(content, 'auto', plat, cfg);
+        try {
+            if (appState.backendOnline) {
+                res = await apiJson('/api/import-dedupe', {
+                    method: 'POST',
+                    body: JSON.stringify({ content, format: 'auto', platform: plat, config: cfg })
+                });
+            } else {
+                res = window.SocialGraphDemoEngine.deduplicate(content, 'auto', plat, cfg);
+            }
+        } catch (err) {
+            showToast(`Deduplication failed: ${err.message}`, 'error');
+            return;
         }
         appState.dedupeResult = res;
         els.dedupeRowsRead.textContent = String(res.rows_read);
@@ -1269,35 +1741,59 @@
     async function handleSaveCustomPreset() {
         const cur = appState.meta.presets.find(p => p.id === appState.presetId);
         const suggested = cur && cur.is_custom ? cur.name : '';
-        const name = (window.prompt('Custom preset name:', suggested) || '').trim();
+        const nameRaw = await openPromptDialog({
+            title: 'Save Custom Preset',
+            message: 'Save the current targeting keywords, domains, and seed handles as a reusable preset.',
+            label: 'Preset Name',
+            defaultValue: suggested,
+            placeholder: 'e.g. Embedded Rust Builders',
+            confirmText: 'Save Preset'
+        });
+        const name = (nameRaw || '').trim();
         if (!name) return;
         const seedsMap = cur && cur.seeds ? { ...cur.seeds } : {};
         seedsMap[appState.platform] = splitCsvList(els.seedInput.value);
-        await savePresetObject({
-            id: cur && cur.is_custom ? cur.id : '',
-            name,
-            search_query: els.queryInput.value.trim(),
-            seeds: seedsMap,
-            whitelist_keywords: splitCsvList(els.wlInput.value),
-            blacklist_keywords: splitCsvList(els.blInput.value),
-            target_domains: splitCsvList(els.domainsInput.value),
-            ambiguous_tokens: splitCsvList(els.ambiguousInput.value),
-            disambiguation_suffixes: splitCsvList(els.suffixesInput.value)
-        });
+        try {
+            await savePresetObject({
+                id: cur && cur.is_custom ? cur.id : '',
+                name,
+                search_query: els.queryInput.value.trim(),
+                seeds: seedsMap,
+                whitelist_keywords: splitCsvList(els.wlInput.value),
+                blacklist_keywords: splitCsvList(els.blInput.value),
+                target_domains: splitCsvList(els.domainsInput.value),
+                ambiguous_tokens: splitCsvList(els.ambiguousInput.value),
+                disambiguation_suffixes: splitCsvList(els.suffixesInput.value)
+            });
+            showToast(`Saved preset "${name}".`, 'success');
+        } catch (err) {
+            showToast(`Could not save preset: ${err.message}`, 'error');
+        }
     }
 
     async function handleDeleteCustomPreset() {
         const cur = appState.meta.presets.find(p => p.id === appState.presetId);
         if (!cur || !cur.is_custom) return;
-        if (!window.confirm(`Delete custom preset "${cur.name}"?`)) return;
-        if (appState.backendOnline) {
-            await apiJson(`/api/presets/custom/${cur.id}`, { method: 'DELETE' });
-        } else {
-            window.SocialGraphDemoEngine.deleteCustomPreset(cur.id);
+        const confirmed = await openConfirmDialog({
+            title: 'Delete Custom Preset',
+            message: `Delete custom preset "${cur.name}"?`,
+            confirmText: 'Delete Preset',
+            danger: true
+        });
+        if (!confirmed) return;
+        try {
+            if (appState.backendOnline) {
+                await apiJson(`/api/presets/custom/${cur.id}`, { method: 'DELETE' });
+            } else {
+                window.SocialGraphDemoEngine.deleteCustomPreset(cur.id);
+            }
+            appState.meta.presets = appState.meta.presets.filter(p => p.id !== cur.id);
+            renderPresetOptions(appState.meta.presets[0]?.id || 'ai-ml');
+            applyPresetToForm(appState.presetId);
+            showToast(`Deleted preset "${cur.name}".`, 'success');
+        } catch (err) {
+            showToast(`Delete preset failed: ${err.message}`, 'error');
         }
-        appState.meta.presets = appState.meta.presets.filter(p => p.id !== cur.id);
-        renderPresetOptions(appState.meta.presets[0]?.id || 'ai-ml');
-        applyPresetToForm(appState.presetId);
     }
 
     function handleExportPresetJson() {
@@ -1316,15 +1812,24 @@
     }
 
     function wireEvents() {
+        enableClosedByFallback(els.configDrawer);
+        enableClosedByFallback(els.actionModal);
+
         // Left Rail Nav
         document.querySelectorAll('#mainTabs .nav-item').forEach(item => {
             item.addEventListener('click', () => {
                 const tabId = item.dataset.tab;
-                document.querySelectorAll('#mainTabs .nav-item').forEach(n => n.classList.remove('active'));
+                document.querySelectorAll('#mainTabs .nav-item').forEach(n => {
+                    n.classList.remove('active');
+                    n.removeAttribute('aria-current');
+                });
                 document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
                 item.classList.add('active');
+                item.setAttribute('aria-current', 'page');
                 $(`tab-${tabId}`)?.classList.add('active');
-                els.activeViewTitle.textContent = TAB_TITLES[tabId] || 'SocialGraph';
+                const viewTitle = TAB_TITLES[tabId] || 'SocialGraph';
+                els.activeViewTitle.textContent = viewTitle;
+                document.title = `${viewTitle} | SocialGraph`;
                 setMobileNavOpen(false);
                 if (tabId === 'graph') setTimeout(drawGraph, 20);
             });
@@ -1333,11 +1838,10 @@
         els.mobileNavBtn.addEventListener('click', () => setMobileNavOpen(true));
         els.navBackdrop.addEventListener('click', () => setMobileNavOpen(false));
 
-        // Slide-over Config Drawer
+        // Slide-over Config Drawer (Native Modal Dialog)
         els.openConfigBtn.addEventListener('click', () => setDrawerOpen(true));
         els.closeConfigBtn.addEventListener('click', () => setDrawerOpen(false));
         els.drawerDoneBtn.addEventListener('click', () => setDrawerOpen(false));
-        els.drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
         els.drawerStartBtn.addEventListener('click', () => {
             setDrawerOpen(false);
             handleStart();
@@ -1348,13 +1852,12 @@
         });
         window.addEventListener('keydown', (ev) => {
             if (ev.key === 'Escape') {
-                setDrawerOpen(false);
                 setMobileNavOpen(false);
                 return;
             }
             const tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : '';
             if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
-            if (!$('tab-review')?.classList.contains('active') || !els.configDrawer.classList.contains('hidden')) return;
+            if (!$('tab-review')?.classList.contains('active') || els.configDrawer.open || els.actionModal?.open) return;
             if (!appState.reviewProfiles.length) return;
             const k = ev.key.toLowerCase();
             if (k === 'j' || ev.key === 'ArrowDown') {
@@ -1373,7 +1876,8 @@
                 if (cur) handleReviewAction(cur.id, 'rejected');
             } else if (k === 'o') {
                 const cur = appState.reviewProfiles[appState.triageFocusIdx];
-                if (cur?.profile_url) window.open(cur.profile_url, '_blank', 'noopener,noreferrer');
+                const url = safeUrl(cur?.profile_url);
+                if (url !== '#') window.open(url, '_blank', 'noopener,noreferrer');
             }
         });
 
@@ -1406,8 +1910,9 @@
                 parsed.name = parsed.name || file.name.replace(/\.json$/i, '');
                 parsed.id = '';
                 await savePresetObject(parsed);
+                showToast(`Imported preset "${parsed.name}".`, 'success');
             } catch (err) {
-                window.alert(`Preset import failed: ${err.message}`);
+                showToast(`Preset import failed: ${err.message}`, 'error');
             } finally {
                 ev.target.value = '';
             }
@@ -1451,7 +1956,7 @@
         els.deleteRunBtn.addEventListener('click', handleDeleteRun);
         els.deleteAllRunsBtn.addEventListener('click', handleDeleteAllRuns);
 
-        els.profileSearch.addEventListener('input', refreshActiveRun);
+        els.profileSearch.addEventListener('input', debounce(refreshActiveRun, 180));
         els.profileStatus.addEventListener('change', refreshActiveRun);
         els.profileSort.addEventListener('change', refreshActiveRun);
         els.rescoreFromProfilesBtn.addEventListener('click', () => handleRescoreActiveRun(false));
@@ -1461,7 +1966,7 @@
         els.exportMasterJsonBtn.addEventListener('click', () => handleMasterExport('json'));
 
         // Triage Queue Toolbar
-        els.reviewSearchInput.addEventListener('input', refreshActiveRun);
+        els.reviewSearchInput.addEventListener('input', debounce(refreshActiveRun, 180));
         els.reviewSortSelect.addEventListener('change', refreshActiveRun);
         els.approveAllReviewBtn.addEventListener('click', () => handleBulkReview('approved', null));
         els.approveHighReviewBtn.addEventListener('click', () => handleBulkReview('approved', 40));
@@ -1470,6 +1975,21 @@
 
         // Graph interactions
         els.hideRejectedGraph.addEventListener('change', drawGraph);
+        els.graphSearchInput?.addEventListener('input', debounce(() => {
+            appState.graphSearch = els.graphSearchInput.value;
+            drawGraph();
+        }, 140));
+        els.graphSearchInput?.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' && !ev.isComposing) {
+                ev.preventDefault();
+                appState.graphSearch = els.graphSearchInput.value;
+                focusGraphSearchNode();
+            }
+        });
+        els.graphZoomInBtn?.addEventListener('click', () => zoomGraphBy(1.2));
+        els.graphZoomOutBtn?.addEventListener('click', () => zoomGraphBy(0.82));
+        els.exportGraphSvgBtn?.addEventListener('click', exportGraphSvg);
+        els.exportGraphPngBtn?.addEventListener('click', exportGraphPng);
         els.resetGraphBtn.addEventListener('click', () => {
             appState.graphTransform = { x: 0, y: 0, scale: 1 };
             appState.graphLayout.clear();
@@ -1520,7 +2040,7 @@
                 const pos = appState.graphLayout.get(n.id);
                 if (pos && Math.hypot(mx - pos.x, my - pos.y) <= 12) {
                     els.graphInspector.classList.remove('hidden');
-                    els.graphInspector.innerHTML = `<strong class="mono">@${escapeHtml(n.handle)}</strong> (${escapeHtml(n.display_name)}) · Score: <strong class="mono">${n.score}</strong> · Hub Links: <strong class="mono">${n.in_degree || 0}</strong> · <span class="status-tag status-${n.status}">${n.status}</span> · <a class="profile-link" href="${escapeHtml(n.profile_url)}" target="_blank" rel="noopener noreferrer">Open Profile</a>`;
+                    els.graphInspector.innerHTML = `<strong class="mono">@${escapeHtml(n.handle)}</strong> (${escapeHtml(n.display_name)}) · Score: <strong class="mono">${n.score}</strong> · Hub Links: <strong class="mono">${n.in_degree || 0}</strong> · <span class="status-tag status-${n.status}">${n.status}</span> · <a class="profile-link" href="${escapeHtml(safeUrl(n.profile_url))}" target="_blank" rel="noopener noreferrer">Open Profile</a>`;
                     return;
                 }
             }
@@ -1550,7 +2070,7 @@
         bindMultiFileRead(els.auditFollowingFile, els.auditFollowingText);
         els.runAuditCompareBtn.addEventListener('click', runCompareAudit);
         els.runAuditLiveBtn.addEventListener('click', runLiveAudit);
-        els.auditSearchInput.addEventListener('input', renderAuditResults);
+        els.auditSearchInput.addEventListener('input', debounce(renderAuditResults, 140));
         els.auditTagFilter.addEventListener('change', renderAuditResults);
 
         els.loadSampleAuditBtn.addEventListener('click', () => {
@@ -1581,15 +2101,20 @@
             if (!appState.auditResult) return;
             const res = appState.auditResult;
             const label = appState.auditLastPayload?.label || `${res.platform}-audit`;
-            if (appState.backendOnline) {
-                await apiJson('/api/audit/snapshots', {
-                    method: 'POST',
-                    body: JSON.stringify({ platform: res.platform, account_label: label, followers: res.raw_followers, following: res.raw_following })
-                });
-            } else {
-                window.SocialGraphDemoEngine.saveSnapshot(res.platform, label, res.raw_followers, res.raw_following);
+            try {
+                if (appState.backendOnline) {
+                    await apiJson('/api/audit/snapshots', {
+                        method: 'POST',
+                        body: JSON.stringify({ platform: res.platform, account_label: label, followers: res.raw_followers, following: res.raw_following })
+                    });
+                } else {
+                    window.SocialGraphDemoEngine.saveSnapshot(res.platform, label, res.raw_followers, res.raw_following);
+                }
+                await refreshSnapshots();
+                showToast(`Saved follower snapshot "${label}".`, 'success');
+            } catch (err) {
+                showToast(`Save snapshot failed: ${err.message}`, 'error');
             }
-            await refreshSnapshots();
         });
 
         els.auditExportCsvBtn.addEventListener('click', () => {
@@ -1639,17 +2164,22 @@
             const token = els.credToken.value.trim();
             const extraId = els.credExtra.value.trim();
             if (!label || !token) return;
-            if (appState.backendOnline) {
-                await apiJson('/api/credentials', {
-                    method: 'POST',
-                    body: JSON.stringify({ platform: plat, label, token, extra_id: extraId })
-                });
-            } else {
-                window.SocialGraphDemoEngine.addCredential(plat, label, token, extraId);
+            try {
+                if (appState.backendOnline) {
+                    await apiJson('/api/credentials', {
+                        method: 'POST',
+                        body: JSON.stringify({ platform: plat, label, token, extra_id: extraId })
+                    });
+                } else {
+                    window.SocialGraphDemoEngine.addCredential(plat, label, token, extraId);
+                }
+                els.credForm.reset();
+                els.credExtraField.classList.add('hidden');
+                await refreshCredentials();
+                showToast(`Added ${plat.toUpperCase()} credential slot "${label}".`, 'success');
+            } catch (err) {
+                showToast(`Could not add slot: ${err.message}`, 'error');
             }
-            els.credForm.reset();
-            els.credExtraField.classList.add('hidden');
-            await refreshCredentials();
         });
     }
 

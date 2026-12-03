@@ -4,13 +4,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SocialGraph — OSINT Discovery &amp; Relationship Workbench</title>
+    <meta name="description" content="Multi-platform OSINT Social Graph Discovery, Relationship Audit, Weighted Scoring, and Deduplication Workbench.">
+    <title>Telemetry | SocialGraph</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
 </head>
 
 <body>
+    <a href="#mainContent" class="skip-link visually-hidden">Skip to main content</a>
     <div id="navBackdrop" class="backdrop hidden"></div>
-    <div id="drawerBackdrop" class="backdrop hidden"></div>
 
     <div class="app-shell">
         <!-- Fixed Slim Left Navigation Rail -->
@@ -30,25 +32,25 @@
                 </div>
             </div>
 
-            <nav class="rail-nav" id="mainTabs" role="tablist" aria-label="Workspace Sections">
+            <nav class="rail-nav" id="mainTabs" aria-label="Workspace">
                 <div class="rail-group">
                     <div class="rail-label">Discovery</div>
-                    <button type="button" class="nav-item active" data-tab="overview">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 8h3l2-5 3 10 2-5h3"/></svg>
+                    <button type="button" class="nav-item active" data-tab="overview" aria-current="page">
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 8h3l2-5 3 10 2-5h3"/></svg>
                         <span>Telemetry</span>
                     </button>
                     <button type="button" class="nav-item" data-tab="profiles">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="5" r="2.5"/><path d="M1.5 13.5c0-2.2 2-3.8 4.5-3.8s4.5 1.6 4.5 3.8"/><circle cx="11.8" cy="5.8" r="1.8"/><path d="M11.8 9.7c1.6.2 2.7 1.3 2.7 2.8"/></svg>
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="5" r="2.5"/><path d="M1.5 13.5c0-2.2 2-3.8 4.5-3.8s4.5 1.6 4.5 3.8"/><circle cx="11.8" cy="5.8" r="1.8"/><path d="M11.8 9.7c1.6.2 2.7 1.3 2.7 2.8"/></svg>
                         <span>Entities</span>
                         <span id="tabProfilesBadge" class="nav-badge">0</span>
                     </button>
                     <button type="button" class="nav-item" data-tab="review">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2L14 13H2L8 2z"/><path d="M8 6.5v3M8 11.3v.2"/></svg>
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2L14 13H2L8 2z"/><path d="M8 6.5v3M8 11.3v.2"/></svg>
                         <span>Triage Queue</span>
                         <span id="tabReviewBadge" class="nav-badge badge-amber">0</span>
                     </button>
                     <button type="button" class="nav-item" data-tab="graph">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><circle cx="3" cy="3.5" r="1.5"/><circle cx="13" cy="4" r="1.5"/><circle cx="4" cy="13" r="1.5"/><circle cx="12.5" cy="12" r="1.5"/><path d="M6.6 6.6L4.2 4.5M9.4 6.7l2.2-1.8M6.6 9.5l-1.7 2.2M9.5 9.2l1.8 1.6"/></svg>
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><circle cx="3" cy="3.5" r="1.5"/><circle cx="13" cy="4" r="1.5"/><circle cx="4" cy="13" r="1.5"/><circle cx="12.5" cy="12" r="1.5"/><path d="M6.6 6.6L4.2 4.5M9.4 6.7l2.2-1.8M6.6 9.5l-1.7 2.2M9.5 9.2l1.8 1.6"/></svg>
                         <span>Graph Topology</span>
                     </button>
                 </div>
@@ -56,15 +58,15 @@
                 <div class="rail-group">
                     <div class="rail-label">Intelligence</div>
                     <button type="button" class="nav-item" data-tab="audit">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 5h11M11 2.5L13.5 5 11 7.5M13.5 11h-11M5 8.5L2.5 11 5 13.5"/></svg>
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 5h11M11 2.5L13.5 5 11 7.5M13.5 11h-11M5 8.5L2.5 11 5 13.5"/></svg>
                         <span>Relationship Audit</span>
                     </button>
                     <button type="button" class="nav-item" data-tab="dedupe">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2L14 5.5 8 9 2 5.5 8 2z"/><path d="M2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"/></svg>
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2L14 5.5 8 9 2 5.5 8 2z"/><path d="M2 8.5L8 12l6-3.5M2 11.5L8 15l6-3.5"/></svg>
                         <span>Deduplicator</span>
                     </button>
                     <button type="button" class="nav-item" data-tab="credentials">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14.5M12 8v2.5M14.5 8v2"/></svg>
+                        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14.5M12 8v2.5M14.5 8v2"/></svg>
                         <span>Credential Vault</span>
                     </button>
                 </div>
@@ -85,11 +87,17 @@
                 <div class="command-bar">
                     <div class="cmd-left">
                         <button type="button" id="mobileNavBtn" class="btn-icon mobile-only" aria-label="Toggle Navigation">
-                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+                            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
                         </button>
                         <h1 class="view-title" id="activeViewTitle">Telemetry</h1>
                         <div class="cmd-divider"></div>
-                        <div class="platform-pills" id="platformPills"></div>
+                        <div class="platform-pills" id="platformPills">
+                            <button type="button" class="platform-pill active">X / Twitter</button>
+                            <button type="button" class="platform-pill">YouTube</button>
+                            <button type="button" class="platform-pill">Instagram</button>
+                            <button type="button" class="platform-pill">Bluesky</button>
+                            <button type="button" class="platform-pill">GitHub</button>
+                        </div>
                     </div>
 
                     <div class="cmd-right">
@@ -119,11 +127,11 @@
 
                     <div class="mission-actions">
                         <button type="button" id="openConfigBtn" class="btn btn-configure">
-                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h8M12 4h2M2 8h3M7 8h7M2 12h6M10 12h4"/><circle cx="11" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="9" cy="12" r="1.4"/></svg>
+                            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h8M12 4h2M2 8h3M7 8h7M2 12h6M10 12h4"/><circle cx="11" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="9" cy="12" r="1.4"/></svg>
                             <span>Configure Run</span>
                         </button>
                         <button type="button" id="startBtn" class="btn btn-white btn-start-primary">
-                            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3.2l8 4.8-8 4.8V3.2z"/></svg>
+                            <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3.2l8 4.8-8 4.8V3.2z"/></svg>
                             <span>Start Discovery</span>
                         </button>
                         <button type="button" id="pauseBtn" class="btn btn-outline" disabled>Pause</button>
@@ -133,7 +141,7 @@
                 </div>
             </header>
 
-            <main class="canvas">
+            <main id="mainContent" class="canvas" tabindex="-1">
                 <!-- Context-Aware Live / Demo Guidance Banner -->
                 <div id="modeBanner" class="mode-banner mode-banner-warn">
                     <div class="mode-banner-left">
@@ -177,7 +185,7 @@
 
                     <div class="surface">
                         <div class="surface-head">
-                            <h3>Crawl Progress</h3>
+                            <h2>Crawl Progress</h2>
                             <span id="progressText" class="mono muted">0 / 35 entities</span>
                         </div>
                         <div class="progress-track">
@@ -188,7 +196,7 @@
                     <div class="split-grid">
                         <div class="surface">
                             <div class="surface-head">
-                                <h3>Worker Threads</h3>
+                                <h2>Worker Threads</h2>
                                 <span id="workersSummary" class="mono muted">Configured: 3</span>
                             </div>
                             <div id="workersGrid" class="workers-grid">
@@ -198,7 +206,7 @@
 
                         <div class="surface">
                             <div class="surface-head">
-                                <h3>OSINT Event Stream</h3>
+                                <h2>OSINT Event Stream</h2>
                                 <span class="mono muted">LIVE LOG</span>
                             </div>
                             <div id="logsStream" class="logs-box">
@@ -211,14 +219,14 @@
                 <!-- View 2: Entities Table -->
                 <section class="tab-panel" id="tab-profiles">
                     <div class="toolbar">
-                        <input type="text" id="profileSearchInput" class="search-input" placeholder="Search @handle, entity name, or bio signal...">
-                        <select id="profileStatusFilter">
+                        <input type="text" id="profileSearchInput" class="search-input" aria-label="Search indexed entities" placeholder="Search @handle, entity name, or bio signal...">
+                        <select id="profileStatusFilter" aria-label="Filter entities by status">
                             <option value="">All Statuses</option>
                             <option value="approved">Approved</option>
                             <option value="review">Needs Review</option>
                             <option value="rejected">Rejected</option>
                         </select>
-                        <select id="profileSortSelect">
+                        <select id="profileSortSelect" aria-label="Sort entities">
                             <option value="score_desc">Sort: Score &darr;</option>
                             <option value="score_asc">Sort: Score &uarr;</option>
                             <option value="followers_desc">Sort: Followers &darr;</option>
@@ -239,15 +247,16 @@
 
                     <div class="surface table-surface">
                         <table class="data-table">
+                            <caption class="visually-hidden">Discovered social entities and scoring signals</caption>
                             <thead>
                                 <tr>
-                                    <th>Entity</th>
-                                    <th>Followers</th>
-                                    <th>Depth</th>
-                                    <th>Score</th>
-                                    <th>Signals &amp; Flags</th>
-                                    <th>State</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Entity</th>
+                                    <th scope="col">Followers</th>
+                                    <th scope="col">Depth</th>
+                                    <th scope="col">Score</th>
+                                    <th scope="col">Signals &amp; Flags</th>
+                                    <th scope="col">State</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="profilesTableBody">
@@ -264,8 +273,8 @@
                         <span class="kbd-hint mono">Keys: <kbd>J</kbd>/<kbd>K</kbd> Move · <kbd>A</kbd> Approve · <kbd>R</kbd> Reject · <kbd>O</kbd> Open</span>
                     </div>
                     <div class="toolbar">
-                        <input type="text" id="reviewSearchInput" class="search-input" placeholder="Search triage @handle, name, or bio...">
-                        <select id="reviewSortSelect">
+                        <input type="text" id="reviewSearchInput" class="search-input" aria-label="Search triage queue" placeholder="Search triage @handle, name, or bio...">
+                        <select id="reviewSortSelect" aria-label="Sort triage queue">
                             <option value="score_desc">Sort: Score &darr;</option>
                             <option value="score_asc">Sort: Score &uarr;</option>
                             <option value="followers_desc">Sort: Followers &darr;</option>
@@ -286,14 +295,21 @@
                 <!-- View 4: Graph Topology -->
                 <section class="tab-panel" id="tab-graph">
                     <div class="toolbar">
+                        <input type="text" id="graphSearchInput" class="search-input graph-search" aria-label="Highlight graph node" placeholder="Highlight @handle...">
                         <label class="checkbox-inline">
                             <input type="checkbox" id="hideRejectedGraph"> Exclude rejected nodes
                         </label>
                         <span id="graphStats" class="mono muted">0 nodes · 0 edges</span>
-                        <button type="button" id="resetGraphBtn" class="btn btn-outline">Reset Camera</button>
+                        <div class="graph-controls">
+                            <button type="button" id="graphZoomInBtn" class="btn btn-outline btn-sm" aria-label="Zoom in" title="Zoom in">+</button>
+                            <button type="button" id="graphZoomOutBtn" class="btn btn-outline btn-sm" aria-label="Zoom out" title="Zoom out">&minus;</button>
+                            <button type="button" id="resetGraphBtn" class="btn btn-outline btn-sm">Reset Camera</button>
+                            <button type="button" id="exportGraphSvgBtn" class="btn btn-outline btn-sm" disabled>Export SVG</button>
+                            <button type="button" id="exportGraphPngBtn" class="btn btn-outline btn-sm" disabled>Export PNG</button>
+                        </div>
                     </div>
                     <div class="graph-stage">
-                        <canvas id="graphCanvas"></canvas>
+                        <canvas id="graphCanvas" role="img" aria-label="Interactive social graph topology canvas"></canvas>
                         <div id="graphTooltip" class="graph-tooltip hidden"></div>
                         <div class="graph-legend">
                             <span><i class="dot-inline dot-blue"></i>Seed</span>
@@ -322,14 +338,14 @@
                             <div class="field">
                                 <div class="label-inline">
                                     <label for="auditFollowersText">Followers (multi-JSON / HTML / CSV / handles)</label>
-                                    <input type="file" id="auditFollowersFile" accept=".json,.html,.htm,.csv,.txt" multiple class="file-mini">
+                                    <input type="file" id="auditFollowersFile" aria-label="Upload followers export files" accept=".json,.html,.htm,.csv,.txt" multiple class="file-mini">
                                 </div>
                                 <textarea id="auditFollowersText" rows="5" placeholder='Paste or upload followers_1.json (+ followers_2.json), HTML, or @handles...'></textarea>
                             </div>
                             <div class="field">
                                 <div class="label-inline">
                                     <label for="auditFollowingText">Following (<code>following.json</code> / HTML / CSV / handles)</label>
-                                    <input type="file" id="auditFollowingFile" accept=".json,.html,.htm,.csv,.txt" multiple class="file-mini">
+                                    <input type="file" id="auditFollowingFile" aria-label="Upload following export files" accept=".json,.html,.htm,.csv,.txt" multiple class="file-mini">
                                 </div>
                                 <textarea id="auditFollowingText" rows="5" placeholder='Paste or upload following.json, HTML, or @handles...'></textarea>
                             </div>
@@ -409,8 +425,8 @@
                             <button type="button" class="seg-btn" data-audit-cat="mutuals">Mutuals <span id="auditCatMutuals">0</span></button>
                             <button type="button" class="seg-btn" data-audit-cat="recent_unfollowers">Unfollowers Diff <span id="auditCatUnf">0</span></button>
                         </div>
-                        <input type="text" id="auditSearchInput" class="search-input" placeholder="Filter audit accounts...">
-                        <select id="auditTagFilter">
+                        <input type="text" id="auditSearchInput" class="search-input" aria-label="Filter audit accounts" placeholder="Filter audit accounts...">
+                        <select id="auditTagFilter" aria-label="Filter audit accounts by tag or age">
                             <option value="">Filter: All Accounts</option>
                             <option value="untagged">Untagged Only</option>
                             <option value="keep">Tagged: Keep</option>
@@ -425,13 +441,14 @@
 
                     <div class="surface table-surface">
                         <table class="data-table">
+                            <caption class="visually-hidden">Relationship audit asymmetry table</caption>
                             <thead>
                                 <tr>
-                                    <th>Account</th>
-                                    <th>Platform</th>
-                                    <th>Relationship State</th>
-                                    <th>Timestamp</th>
-                                    <th>Action</th>
+                                    <th scope="col">Account</th>
+                                    <th scope="col">Platform</th>
+                                    <th scope="col">Relationship State</th>
+                                    <th scope="col">Timestamp</th>
+                                    <th scope="col">Action</th>
                                 </tr>
                             </thead>
                             <tbody id="auditTableBody">
@@ -442,7 +459,7 @@
 
                     <div class="surface">
                         <div class="surface-head">
-                            <h3>Saved Follower Snapshots</h3>
+                            <h2>Saved Follower Snapshots</h2>
                             <span class="mono muted">HISTORICAL DIFFING</span>
                         </div>
                         <div id="auditSnapshotsList" class="snapshots-list">
@@ -455,7 +472,7 @@
                 <section class="tab-panel" id="tab-dedupe">
                     <div class="surface">
                         <div class="surface-head">
-                            <h3>Batch Import, Normalize &amp; Deduplicate</h3>
+                            <h2>Batch Import, Normalize &amp; Deduplicate</h2>
                             <button type="button" id="loadSampleCsvBtn" class="btn btn-outline">Load Sample Messy CSV</button>
                         </div>
                         <div class="two-col">
@@ -494,14 +511,15 @@
 
                     <div class="surface table-surface">
                         <table class="data-table">
+                            <caption class="visually-hidden">Deduplicated and scored profiles</caption>
                             <thead>
                                 <tr>
-                                    <th>Platform</th>
-                                    <th>Handle</th>
-                                    <th>Display Name</th>
-                                    <th>Score</th>
-                                    <th>Status</th>
-                                    <th>Signals / Flags</th>
+                                    <th scope="col">Platform</th>
+                                    <th scope="col">Handle</th>
+                                    <th scope="col">Display Name</th>
+                                    <th scope="col">Score</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Signals / Flags</th>
                                 </tr>
                             </thead>
                             <tbody id="dedupeTableBody">
@@ -517,7 +535,7 @@
                         Credentials added below are stored strictly locally in <code>data/credentials.local.json</code> (gitignored) and masked across API responses (<code>••••abcd</code>). Bluesky Live &amp; Demo modes require zero keys.
                     </div>
                     <div class="surface">
-                        <h3 class="mb-sm">Register API Credential Slot</h3>
+                        <h2 class="mb-sm">Register API Credential Slot</h2>
                         <form id="credForm" class="cred-form">
                             <div class="field">
                                 <label for="credPlatformSelect">Platform</label>
@@ -548,14 +566,15 @@
 
                     <div class="surface table-surface">
                         <table class="data-table">
+                            <caption class="visually-hidden">Registered API credential slots</caption>
                             <thead>
                                 <tr>
-                                    <th>Platform</th>
-                                    <th>Label</th>
-                                    <th>Masked Secret</th>
-                                    <th>Requests</th>
-                                    <th>Health</th>
-                                    <th>Action</th>
+                                    <th scope="col">Platform</th>
+                                    <th scope="col">Label</th>
+                                    <th scope="col">Masked Secret</th>
+                                    <th scope="col">Requests</th>
+                                    <th scope="col">Health</th>
+                                    <th scope="col">Action</th>
                                 </tr>
                             </thead>
                             <tbody id="credTableBody">
@@ -568,21 +587,21 @@
         </div>
     </div>
 
-    <!-- Slide-Over Run Configuration Drawer -->
-    <aside class="config-drawer hidden" id="configDrawer" aria-label="Run Configuration Drawer">
+    <!-- Slide-Over Run Configuration Native Dialog -->
+    <dialog class="config-drawer" id="configDrawer" closedby="any" aria-labelledby="configDrawerTitle">
         <div class="drawer-head">
             <div>
-                <h2>Run Configuration</h2>
+                <h1 id="configDrawerTitle">Run Configuration</h1>
                 <p class="muted" id="platformHint"></p>
             </div>
             <button type="button" id="closeConfigBtn" class="btn-icon" aria-label="Close Configuration">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3l10 10M13 3L3 13"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 3l10 10M13 3L3 13"/></svg>
             </button>
         </div>
 
         <div class="drawer-body">
             <div class="drawer-section">
-                <h3>Targeting &amp; Seeds</h3>
+                <h2>Targeting &amp; Seeds</h2>
                 <div class="field">
                     <label for="presetSelect">Niche Preset</label>
                     <select id="presetSelect"></select>
@@ -591,7 +610,7 @@
                         <button type="button" id="deletePresetBtn" class="btn btn-danger-outline btn-sm" disabled>Delete</button>
                         <button type="button" id="exportPresetBtn" class="btn btn-ghost btn-sm">Export JSON</button>
                         <button type="button" id="importPresetBtn" class="btn btn-ghost btn-sm">Import JSON</button>
-                        <input type="file" id="importPresetFile" accept=".json" class="hidden">
+                        <input type="file" id="importPresetFile" aria-label="Import preset JSON file" accept=".json" class="hidden">
                     </div>
                 </div>
                 <div class="field">
@@ -605,7 +624,7 @@
             </div>
 
             <div class="drawer-section">
-                <h3>Signal Scoring</h3>
+                <h2>Signal Scoring</h2>
                 <div class="field">
                     <label for="whitelistInput">Whitelist Keywords (+22 pts each, cap +66)</label>
                     <textarea id="whitelistInput" rows="2"></textarea>
@@ -665,7 +684,7 @@
             </div>
 
             <div class="drawer-section">
-                <h3>Execution Pacing</h3>
+                <h2>Execution Pacing</h2>
                 <div class="field">
                     <div class="label-inline">
                         <label for="workersSlider">Parallel Workers</label>
@@ -701,7 +720,27 @@
             <button type="button" id="drawerRescoreBtn" class="btn btn-outline">Re-score Active Run</button>
             <button type="button" id="drawerStartBtn" class="btn btn-white">Apply &amp; Start Run</button>
         </div>
-    </aside>
+    </dialog>
+
+    <!-- Reusable Native Action / Confirmation Modal -->
+    <dialog class="action-modal" id="actionModal" closedby="any" aria-labelledby="actionModalTitle">
+        <form method="dialog" class="action-modal-form">
+            <h1 id="actionModalTitle">Confirm Action</h1>
+            <p id="actionModalDesc" class="modal-desc"></p>
+            <div id="actionModalField" class="field hidden">
+                <label id="actionModalLabel" for="actionModalInput">Value</label>
+                <input type="text" id="actionModalInput" autocomplete="off">
+            </div>
+            <div class="modal-actions">
+                <button type="submit" value="cancel" class="btn btn-outline" autofocus>Cancel</button>
+                <button type="submit" value="confirm" id="actionModalConfirmBtn" class="btn btn-white">Confirm</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Accessible Toast Notification Region -->
+    <div id="toastRegion" class="toast-region" role="region" aria-label="Notifications" popover="manual"></div>
+    <div id="srAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
 
     <script src="demo-engine.js"></script>
     <script src="app.js"></script>

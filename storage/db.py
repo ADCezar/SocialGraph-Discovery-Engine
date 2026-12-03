@@ -123,9 +123,40 @@ class DiscoveryDatabase:
                     preset_json TEXT NOT NULL,
                     created_at REAL NOT NULL
                 );
+
+                CREATE INDEX IF NOT EXISTS idx_edges_run_target ON edges(run_id, target_handle);
+                CREATE INDEX IF NOT EXISTS idx_profiles_run_score ON profiles(run_id, score DESC);
+                CREATE INDEX IF NOT EXISTS idx_frontier_claim ON frontier(run_id, state, depth, id);
+                CREATE INDEX IF NOT EXISTS idx_logs_run_id ON logs(run_id, id DESC);
                 """
             )
             self._conn.commit()
+
+    def recover_interrupted_runs(self) -> int:
+        """Reset stale in_progress frontier items and pause any runs left running on startup."""
+        with self._lock:
+            stale_runs = self._conn.execute(
+                "SELECT id FROM runs WHERE status = 'running'"
+            ).fetchall()
+            self._conn.execute(
+                "UPDATE frontier SET state = 'pending' WHERE state = 'in_progress'"
+            )
+            if not stale_runs:
+                self._conn.commit()
+                return 0
+            now = time.time()
+            for r in stale_runs:
+                rid = r["id"]
+                self._conn.execute(
+                    "UPDATE runs SET status = 'paused', updated_at = ? WHERE id = ?",
+                    (now, rid),
+                )
+                self._conn.execute(
+                    "INSERT INTO logs (run_id, ts, level, worker_id, message) VALUES (?, ?, 'WARN', 'system', ?)",
+                    (rid, now, "Recovered interrupted run on server startup; paused cleanly."),
+                )
+            self._conn.commit()
+            return len(stale_runs)
 
     def close(self) -> None:
         with self._lock:

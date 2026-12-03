@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from typing import Any, Dict, List, Optional
 
 from connectors.base import BaseConnector, ConnectorAuthError
@@ -27,6 +28,7 @@ class InstagramConnector(BaseConnector):
 
     def __init__(self) -> None:
         super().__init__()
+        self._lock = threading.Lock()
         self._bio_cache: Dict[str, str] = {}
 
     @staticmethod
@@ -64,7 +66,8 @@ class InstagramConnector(BaseConnector):
             return None
         bio = str(bd.get("biography") or "")
         uname = str(bd.get("username") or username)
-        self._bio_cache[uname.lower()] = bio
+        with self._lock:
+            self._bio_cache[uname.lower()] = bio
         return {
             "platform": "instagram",
             "handle": uname,
@@ -81,7 +84,8 @@ class InstagramConnector(BaseConnector):
     ) -> List[str]:
         """Instagram Graph API restricts following lists; extract mentioned collaborator @handles in bio."""
         username = normalize_handle(handle, "instagram")
-        bio = self._bio_cache.get(username, "")
+        with self._lock:
+            bio = self._bio_cache.get(username, "")
         mentions = []
         for match in _MENTION_RE.findall(bio):
             clean = match.lower().rstrip(".")
